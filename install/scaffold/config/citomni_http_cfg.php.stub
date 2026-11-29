@@ -82,8 +82,8 @@ declare(strict_types=1);
  *     the data that view code actually needs.
  *
  * NOTE:
- *   - Controllers/Models/Services typically extend BaseController/BaseModel/BaseService
- *     to gain $this->app for cfg/services access.
+ *   - Controllers, Operations, Repositories and Services extend their Base class in
+ *     citomni/kernel, which gives them $this->app for cfg/services access.
  * ------------------------------------------------------------------
  */
 return [
