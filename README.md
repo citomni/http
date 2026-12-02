@@ -27,7 +27,7 @@ Services are registered by stable IDs and resolved lazily through the CitOmni `A
 - **Maintenance mode** backed by an atomic flag file, a client IP allowlist, and HTTP 503 responses.
 - **Structured HTTP error logging** with rotation, request correlation, and safe error-page fallbacks.
 - **HTTP diagnostics and operations endpoints** with access restrictions appropriate to their purpose.
-- **Small supporting services** for localized dates, inline icons, and the package's existing HTTP upload workflows.
+- **Small supporting services** for localized dates and inline icons.
 
 ---
 
@@ -72,9 +72,8 @@ The vendor HTTP service map currently registers these IDs:
 | `maintenance` | `Service\Maintenance` | Maintenance flag management and HTTP guard |
 | `datetime` | `Service\Datetime` | Localized date/time formatting |
 | `icon` | `Service\Icon` | Layer-owned inline SVG icon lookup |
-| `upload` | `Service\Upload` | Existing HTTP column and attachment upload workflows |
 
-These are **16** vendor baseline service IDs. Applications and providers can override registrations through the service-map merge. A different registered implementation may therefore occupy an ID in a particular application.
+These are **15** vendor baseline service IDs. Applications and providers can override registrations through the service-map merge. A different registered implementation may therefore occupy an ID in a particular application.
 
 The package also supplies `Kernel`, its vendor `Boot\Registry`, public and system controllers, the `Policy\FetchMetadataPolicy` decision class, pure `Util\Url` and `Util\RoutePath` helpers, installation scaffolds, templates, translations, and package-specific exceptions.
 
@@ -143,7 +142,7 @@ Optional integrations used where registered:
 Depending on the selected features:
 
 - PHP `ext-opcache` is recommended for production performance and supports the OPcache administration actions when available.
-- PHP `ext-fileinfo` improves MIME detection for downloads and is used by the existing upload service when available.
+- PHP `ext-fileinfo` improves MIME detection for downloads.
 - PHP `ext-curl` is needed by `GET /_system/outbound-ip.json`; without it, the endpoint answers that the extension is not available.
 - GD and `citomni/image` are needed for image-backed captcha rendering; the image package has its own runtime requirements.
 - PHP `ext-mbstring` is useful for Unicode-sensitive operations but is not a declared package requirement.
@@ -595,7 +594,7 @@ $json = $request->json(); // Decoded associative array, or null.
 
 JSON parsing accepts JSON content types including `application/json` and `+json` media types, reads the raw body once, and preserves large integers as strings where needed. `json()` returning `null` is not by itself a detailed error report; distinguish an expected object from empty, invalid, or unexpected input in your controller.
 
-Native PHP file uploads arrive in `$_FILES`; `Request::hasFile()` is not part of the currently active API. See [Uploads](#uploads).
+Native PHP file uploads arrive in `$_FILES`; `Request::hasFile()` is not part of the currently active API. For validated intake and storage of uploaded files, use [`citomni/upload`](https://github.com/citomni/upload).
 
 ### Headers, client information, and URLs
 
@@ -1726,40 +1725,6 @@ Do not accept an arbitrary untrusted SVG path, icon file, or markup through this
 
 ---
 
-## Uploads
-
-The vendor service map still contains the existing `CitOmni\Http\Service\Upload` service as `$this->app->upload`. It handles specific HTTP upload structures and local file placement. Do not confuse it with `Request::hasFile()` (not active) or with the separately developed `citomni/upload` package.
-
-Current public methods:
-
-```php
-$this->app->upload->saveColumnUpload(
-	$fieldName,
-	$uploadCfg,
-	$payload,
-	$currentRow,
-	$recordId,
-	$currentPath,
-	$columnName,
-);
-
-$this->app->upload->addAttachedImages($attachedCfg, $payload, $foreignKeyId, $currentCount);
-$this->app->upload->addAttachedFiles($attachedCfg, $payload, $foreignKeyId, $currentCount);
-
-$this->app->upload->sanitizeForFilename($originalName);
-$this->app->upload->buildBasenameFromPattern($pattern, $payload, $originalName, true, 80);
-```
-
-`saveColumnUpload()` returns a structured result with `status`, `path`, `thumbs`, `error`, and `deleted` keys. It requires a meaningful `$columnName` for deterministic cleanup. The attachment methods return `status`, per-file results under `files`, and `error`.
-
-The service reads native `$_FILES`, applies configurable upload constraints, and writes within the public uploads tree. Image workflows can generate resized/encoded variants with GD and perform cleanup on failed writes. The application still owns validation of the related entity, database persistence, access policy, and a transaction/compensation plan that keeps file state and stored references consistent.
-
-Configuration is supplied **per call** through upload and attachment arrays; it is not a generic global upload middleware. Relevant keys depend on the method and include `dir`, `inputName`, `accept`, `maxBytes`, `rename`, `encoding`, `thumbnails`, optional size/fit settings, and `maxCount`.
-
-Upload processing is especially sensitive to file-size limits, MIME/content checks, destination visibility, and stale-file deletion. For new, transport-independent ingestion and storage workflows, evaluate the dedicated [`citomni/upload`](https://github.com/citomni/upload) package according to its own current API rather than assuming the two implementations are interchangeable.
-
----
-
 ## Configuration reference
 
 The baseline comes from `\CitOmni\Http\Boot\Registry::CFG_HTTP`. The table is an orientation to the real tree, not a replacement for the package's shipped baseline.
@@ -1899,7 +1864,6 @@ None of these replace domain-level authorization, rate limiting, or database con
 - TemplateEngine compiles trusted CitOmni template syntax; it is not Twig and not a sandbox for arbitrary user-authored code.
 - Template compilation still needs file output when warm reuse is disabled.
 - Debug and system endpoints are not all governed by one identical authorization policy.
-- The existing HTTP upload service remains focused on the workflows it implements; it is not a general object-store or media-library abstraction.
 
 The absence of implicit behavior is deliberate. Integration points should remain visible and testable in the application's controllers and providers.
 
@@ -2025,7 +1989,6 @@ src/
 │   ├── Router.php
 │   ├── Session.php
 │   ├── TemplateEngine.php
-│   ├── Upload.php
 │   └── WebhooksAuth.php
 ├── Util/
 │   ├── RoutePath.php

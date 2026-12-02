@@ -47,7 +47,6 @@ class Registry {
 		'nonce'			=> \CitOmni\Http\Service\Nonce::class,
 		'maintenance'	=> \CitOmni\Http\Service\Maintenance::class,
 		'webhooksAuth'	=> \CitOmni\Http\Service\WebhooksAuth::class,
-		'upload' 		=> \CitOmni\Http\Service\Upload::class,
 		'icon'			=> \CitOmni\Http\Service\Icon::class,
 
 	];
