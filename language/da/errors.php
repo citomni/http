@@ -14,35 +14,28 @@ declare(strict_types=1);
  */
 
 
-
-
 /**
- * CitOmni – Danish error texts per HTTP status code.
+ * CitOmni - Danish error texts per HTTP status code.
  *
  * Notes:
- * - Content text is Danish by design; inline comments are in English (project rule).
  * - Badge variants: warning for 4xx, danger for 5xx.
  * - Keep messages user-focused and actionable; always reference Fejl ID in help_text.
  */
 return [
 
 	'page_txt' => [
-		'timestamp'			=> "Tidspunkt",
-		'error_id'			=> "Fejl ID",
-		'message'			=> "Fejlbesked",		
-		'primary_label'		=> "Forsiden",		
-		'secondary_label'	=> "Tilbage",
-		'tertiary_label'	=> "Kontakt CitOmni",
-		'quaternary_label'	=> "Opret issue på GitHub",
+		'timestamp'        => 'Tidspunkt',
+		'error_id'         => 'Fejl ID',
+		'message'          => 'Fejlbesked',
+		'primary_label'    => 'Forsiden',
+		'secondary_label'  => 'Tilbage',
+		'tertiary_label'   => 'Kontakt CitOmni',
+		'quaternary_label' => 'Opret issue på GitHub',
 	],
-	
-	
-	
 
-	
 
 	// --------------------
-	// 4xx — Client errors
+	// 4xx - Client errors
 	// --------------------
 
 	400 => [
@@ -81,22 +74,13 @@ return [
 		'help_text'     => 'Hvis du mener, dette er en fejl, kontakt support og oplys ovenstående Fejl ID.',
 	],
 
-	// 404 => [
-		// 'meta_title'    => '404 | Siden blev ikke fundet',
-		// 'badge_variant' => 'badge--warning',
-		// 'title'         => 'Siden blev ikke fundet',
-		// 'subtitle'      => 'Systemet kunne desværre ikke finde den side, du leder efter.',
-		// 'lead_text'     => 'Kontrollér adressen, brug et andet link, eller gå til forsiden.',
-		// 'help_text'     => 'Fortsætter problemet, kontakt support og oplys ovenstående Fejl ID.',
-	// ],
-	
 	404 => [
-		"meta_title"	=> "404 | Siden blev ikke fundet",
-		"badge_variant"	=> "badge--warning",
-		"title"			=> "Siden blev ikke fundet",
-		"subtitle"		=> "Systemet kunne desværre ikke finde den side, du leder efter.",
-		"lead_text"		=> "Fejlen kan skyldes, at siden er flyttet/slettet, at linket er forkert, eller at du har indtastet adressen forkert.",
-		"help_text"		=> "Prøv kontrollere at adressen er korrekt, prøv et andet link, eller gå til forsiden. Hvis problemet fortsætter, må du meget gerne kontakte vores support og oplys ovenstående Fejl ID.",
+		'meta_title'    => '404 | Siden blev ikke fundet',
+		'badge_variant' => 'badge--warning',
+		'title'         => 'Siden blev ikke fundet',
+		'subtitle'      => 'Systemet kunne desværre ikke finde den side, du leder efter.',
+		'lead_text'     => 'Fejlen kan skyldes, at siden er flyttet/slettet, at linket er forkert, eller at du har indtastet adressen forkert.',
+		'help_text'     => 'Prøv kontrollere at adressen er korrekt, prøv et andet link, eller gå til forsiden. Hvis problemet fortsætter, må du meget gerne kontakte vores support og oplys ovenstående Fejl ID.',
 	],
 
 	405 => [
@@ -308,7 +292,7 @@ return [
 
 
 	// --------------------
-	// 5xx — Server errors
+	// 5xx - Server errors
 	// --------------------
 
 	500 => [

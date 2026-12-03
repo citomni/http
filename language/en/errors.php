@@ -15,28 +15,27 @@ declare(strict_types=1);
 
 
 /**
- * CitOmni – English error texts per HTTP status code.
+ * CitOmni - English error texts per HTTP status code.
  *
  * Notes:
- * - Content text is English by design; inline comments are in English (project rule).
  * - Badge variants: warning for 4xx, danger for 5xx.
  * - Keep messages user-focused and actionable; always reference Error ID in help_text.
  */
 return [
 
 	'page_txt' => [
-		'timestamp'         => "Timestamp",
-		'error_id'          => "Error ID",
-		'message'           => "Error message",
-		'primary_label'     => "Homepage",
-		'secondary_label'   => "Back",
-		'tertiary_label'    => "Contact CitOmni",
-		'quaternary_label'  => "Create issue on GitHub",
+		'timestamp'        => 'Timestamp',
+		'error_id'         => 'Error ID',
+		'message'          => 'Error message',
+		'primary_label'    => 'Homepage',
+		'secondary_label'  => 'Back',
+		'tertiary_label'   => 'Contact CitOmni',
+		'quaternary_label' => 'Create issue on GitHub',
 	],
 
 
 	// --------------------
-	// 4xx — Client errors
+	// 4xx - Client errors
 	// --------------------
 
 	400 => [
@@ -75,22 +74,13 @@ return [
 		'help_text'     => 'If you believe this is an error, contact support and provide the above Error ID.',
 	],
 
-	// 404 => [
-		// 'meta_title'    => '404 | Page not found',
-		// 'badge_variant' => 'badge--warning',
-		// 'title'         => 'Page not found',
-		// 'subtitle'      => 'The system could not find the page you are looking for.',
-		// 'lead_text'     => 'Check the address, use a different link, or go to the homepage.',
-		// 'help_text'     => 'If the issue continues, contact support and provide the above Error ID.',
-	// ],
-
 	404 => [
-		"meta_title"    => "404 | Page not found",
-		"badge_variant" => "badge--warning",
-		"title"         => "Page not found",
-		"subtitle"      => "The system could not find the page you are looking for.",
-		"lead_text"     => "The error may be caused by the page being moved/removed, an incorrect link, or a mistyped address.",
-		"help_text"     => "Please check that the address is correct, try another link, or go to the homepage. If the problem continues, please contact our support and provide the above Error ID.",
+		'meta_title'    => '404 | Page not found',
+		'badge_variant' => 'badge--warning',
+		'title'         => 'Page not found',
+		'subtitle'      => 'The system could not find the page you are looking for.',
+		'lead_text'     => 'The error may be caused by the page being moved/removed, an incorrect link, or a mistyped address.',
+		'help_text'     => 'Please check that the address is correct, try another link, or go to the homepage. If the problem continues, please contact our support and provide the above Error ID.',
 	],
 
 	405 => [
@@ -302,7 +292,7 @@ return [
 
 
 	// --------------------
-	// 5xx — Server errors
+	// 5xx - Server errors
 	// --------------------
 
 	500 => [
