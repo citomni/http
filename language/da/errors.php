@@ -80,7 +80,7 @@ return [
 		'title'         => 'Siden blev ikke fundet',
 		'subtitle'      => 'Systemet kunne desværre ikke finde den side, du leder efter.',
 		'lead_text'     => 'Fejlen kan skyldes, at siden er flyttet/slettet, at linket er forkert, eller at du har indtastet adressen forkert.',
-		'help_text'     => 'Prøv kontrollere at adressen er korrekt, prøv et andet link, eller gå til forsiden. Hvis problemet fortsætter, må du meget gerne kontakte vores support og oplys ovenstående Fejl ID.',
+		'help_text'     => 'Prøv at kontrollere, at adressen er korrekt, prøv et andet link, eller gå til forsiden. Hvis problemet fortsætter, må du meget gerne kontakte vores support og oplyse ovenstående Fejl ID.',
 	],
 
 	405 => [
