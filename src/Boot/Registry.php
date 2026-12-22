@@ -413,11 +413,13 @@ class Registry {
 
 			// Chance of a purge of expired entries after a stored nonce, as 1 in this number;
 			// at least 1. Keep it above 1 on a busy ledger: 1 purges after every stored nonce.
-			// Purge a busy or long-lived ledger from a scheduled job as well.
 			'purge_probability' => 50,
 
 			// Maximum number of entries that the purge after a stored nonce scans, at least 1.
-			'purge_limit' => 25,
+			// Unexpired entries count too: Keep it above purge_probability plus the number of
+			// nonces that are unexpired at a time, or expired entries pile up. A ledger too
+			// busy for that needs a purge from a scheduled job as well.
+			'purge_limit' => 1000,
 
 			// Permission modes of created directories and nonce files; the process umask may
 			// narrow the directory mode.

@@ -6,9 +6,9 @@ Isolated checks for `CitOmni\Http\Service\Nonce`, the filesystem ledger behind w
 php tests/nonce/run.php
 ```
 
-Expected: `9 passed, 0 failed, 1 skipped`
+Expected: `10 passed, 0 failed, 1 skipped`
 
-With `CITOMNI_TEST_PARALLEL=1` the multi-process case runs too. Expected: `10 passed, 0 failed`
+With `CITOMNI_TEST_PARALLEL=1` the multi-process case runs too. Expected: `11 passed, 0 failed`
 
 The ledger lives in a temporary `CITOMNI_APP_PATH`, so the shipped baseline directory (`var/nonces`) is used, and is removed afterwards. Entries are aged with `touch()`, because the ledger decides expiry by file modification time.
 
@@ -22,6 +22,7 @@ The ledger lives in a temporary `CITOMNI_APP_PATH`, so the shipped baseline dire
 - A ledger directory that cannot be created makes `checkAndStore()` return false, not throw.
 - `purgeExpired()` removes only expired `.nonce` entries, at most `$max`, and leaves other files alone. Invalid arguments and unused namespaces remove nothing.
 - With `purge_probability` 1, every store purges expired entries in its own namespace and no other.
+- On the baseline, 2000 stores with up to 300 unexpired entries at a time leave at most 500 entries. With `purge_limit` 25, the baseline before, 1848 were left on ext4; with 200, 769.
 - Invalid configuration fails at construction: empty or NUL-containing `dir`, `max_len` outside 8 to 1024, `purge_probability` or `purge_limit` below 1.
 - With `CITOMNI_TEST_PARALLEL=1`: eight processes claim one nonce at the same moment, and exactly one is accepted.
 

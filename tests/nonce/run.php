@@ -240,6 +240,28 @@ try {
 		same([\hash('sha256', 'q-1') . '.nonce'], ledger('purge-q'));
 	});
 
+	check('On the baseline, purges keep up with a steady load of 300 unexpired entries', function (): void {
+		// A fixed seed starts the purges after the same stores in every run.
+		\mt_srand(1);
+		$nonce = nonceFor();
+		for ($round = 0; $round < 20; $round++) {
+			for ($i = 0; $i < 100; $i++) {
+				same(true, $nonce->checkAndStore('steady', "s-{$round}-{$i}", TTL));
+			}
+			// A third of the TTL passes, so the entries of up to three rounds are unexpired at a time.
+			foreach (ledger('steady') as $name) {
+				$path = CITOMNI_APP_PATH . '/var/nonces/steady/' . $name;
+				\touch($path, \filemtime($path) - \intdiv(TTL, 3));
+			}
+		}
+
+		// The margin is for expired entries that no purge has met yet.
+		$left = \count(ledger('steady'));
+		if ($left > 500) {
+			throw new \RuntimeException("{$left} entries left");
+		}
+	});
+
 
 	// -- 4. Configuration -----------------------------------------------------
 

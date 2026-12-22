@@ -59,7 +59,7 @@ class Nonce extends BaseService {
 	private int $purgeProbability = 50;
 
 	/** Maximum number of entries scanned in one opportunistic purge. */
-	private int $purgeLimit = 25;
+	private int $purgeLimit = 1000;
 
 	/** Permission mode of a directory that the ledger creates. */
 	private int $dirMode = 0775;
@@ -244,6 +244,10 @@ class Nonce extends BaseService {
 	 * - Removes nothing and returns 0 for a TTL or $max below 1, an invalid namespace, and a
 	 *   namespace without a readable directory.
 	 *
+	 * Notes:
+	 * - Unexpired entries count toward $max: Only a $max of at least the number of entries is
+	 *   sure to remove every expired one.
+	 *
 	 * Typical usage:
 	 *   $removed = $this->app->nonce->purgeExpired('password-link', 900);
 	 *
@@ -342,10 +346,12 @@ class Nonce extends BaseService {
 	/**
 	 * Remove expired entries of a namespace directory, with a chance of 1 in $purgeProbability.
 	 *
-	 * Keeps a busy ledger from growing without bound at a small amortized cost.
+	 * Keeps the ledger bounded at a small amortized cost, as long as $purgeLimit is larger than
+	 * $purgeProbability plus the number of unexpired entries. Otherwise expired entries pile up.
 	 *
 	 * Behavior:
-	 * - Scans at most $purgeLimit ledger entries and removes those at least $ttlSeconds old.
+	 * - Scans at most $purgeLimit ledger entries, unexpired ones included, and removes those at
+	 *   least $ttlSeconds old.
 	 * - Fails silently: Purging is housekeeping, so a filesystem error only ends or skips it.
 	 *
 	 * @param  string  $nsDir  Namespace directory.
@@ -365,6 +371,8 @@ class Nonce extends BaseService {
 		$now = \time();
 		$processed = 0;
 
+		// Every purge starts at the same end of the directory, so it reaches an expired entry
+		// behind the unexpired ones only when the limit covers those as well.
 		while ($processed < $this->purgeLimit && ($entry = \readdir($dh)) !== false) {
 			if ($entry === '.' || $entry === '..' || !$this->hasNonceExt($entry)) {
 				continue;
