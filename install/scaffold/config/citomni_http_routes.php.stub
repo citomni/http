@@ -131,8 +131,7 @@ declare(strict_types=1);
  *       a) exists, and
  *       b) returns a non-empty array.
  *
- *     Typical examples:
- *       '/appinfo.html'    (dumps cfg/services/routes for dev)
+ *     Typical example:
  *       '/cache/warm'      (force $this->app->warmCache() in dev)
  *     This avoids shipping debug endpoints to prod by accident.
  */
