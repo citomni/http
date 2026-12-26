@@ -78,6 +78,10 @@ function test(string $name, callable $call): void {
 	try { $call(); $passed++; echo 'PASS ' . $name . PHP_EOL; }
 	catch (Throwable $error) { $failed++; echo 'FAIL ' . $name . ': ' . $error::class . ': ' . $error->getMessage() . PHP_EOL; }
 }
+function skip(string $name, string $reason): void {
+	global $skipped;
+	$skipped++; echo 'SKIP ' . $name . ': ' . $reason . PHP_EOL;
+}
 function engine(array $view = [], array $options = [], ?App $app = null): object {
 	global $class, $layers;
 	return new $class($app ?? new App($layers, $view), $options);
@@ -382,16 +386,20 @@ TPL,
 	});
 
 	$symlink = $root . '/templates/link.html';
+	$symlinkEscape = 'Symlink escape rejected';
+	$symlinkRetarget = 'Warm symlink retarget detected';
 	if (function_exists('symlink') && @symlink($root . '/outside.html', $symlink)) {
-		test('Symlink escape rejected', fn() => raises(fn() => engine()->renderToString('link.html@app'), 'Illegal path escape'));
-		test('Warm symlink retarget detected', function () use ($root, $symlink) {
+		test($symlinkEscape, fn() => raises(fn() => engine()->renderToString('link.html@app'), 'Illegal path escape'));
+		test($symlinkRetarget, function () use ($root, $symlink) {
 			unlink($symlink); writeTemplate($root, 'link-a.html', 'A'); writeTemplate($root, 'link-b.html', 'B');
 			symlink($root . '/templates/link-a.html', $symlink); $e = engine(); same('A', $e->renderToString('link.html@app'));
 			unlink($symlink); symlink($root . '/templates/link-b.html', $symlink); same('B', $e->renderToString('link.html@app'));
 			unlink($symlink); symlink($root . '/outside.html', $symlink);
 			raises(fn() => $e->renderToString('link.html@app'), 'Illegal path escape');
 		});
-	} else { $skipped += 2; echo "SKIP Symlink tests unavailable on this host\n"; }
+	} else {
+		foreach ([$symlinkEscape, $symlinkRetarget] as $name) { skip($name, 'PHP cannot create a symlink here'); }
+	}
 
 	// Optional transformations must not edit embedded programming languages or attributes.
 	$opt = ['trim_whitespace' => true, 'remove_html_comments' => true];
@@ -562,9 +570,9 @@ TPL;
 		'warm' => ['Parallel warm cache: 32 workers render the published generation', 32, true],
 		'cache-disabled' => ['Parallel disabled cache: 8 workers recompile on every render', 8, false],
 	];
+	$parallelResult = 'Parallel writes leave one generation, one manifest, one lock and no temporary files';
 	if (getenv('CITOMNI_TEST_PARALLEL') !== '1') {
-		$skipped += count($parallelPhases) + 1;
-		echo "SKIP Parallel cases: set CITOMNI_TEST_PARALLEL=1 to run multi-process checks\n";
+		foreach ([...array_column($parallelPhases, 0), $parallelResult] as $name) { skip($name, 'set CITOMNI_TEST_PARALLEL=1 to run multi-process checks'); }
 	} else {
 		$parallelRoot = $root . '/parallel';
 		foreach (['templates', 'provider', 'var/cache'] as $dir) { mkdir($parallelRoot . '/' . $dir, 0775, true); }
@@ -615,7 +623,7 @@ TPL;
 				}
 			});
 		}
-		test('Parallel writes leave one generation, one manifest, one lock and no temporary files', function () use ($parallelRoot) {
+		test($parallelResult, function () use ($parallelRoot) {
 			$cache = $parallelRoot . '/var/cache';
 			// Any compiler version, so the case also holds for an earlier engine under test.
 			$generations = glob($cache . '/tpl_v*.php');
