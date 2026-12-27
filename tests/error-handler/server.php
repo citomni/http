@@ -17,6 +17,7 @@ namespace CitOmni\Http\Tests\ErrorHandler;
 
 use CitOmni\Http\Boot\Registry;
 use CitOmni\Http\Service\ErrorHandler;
+use CitOmni\Http\Service\Response;
 use CitOmni\Http\Tests\Support\App;
 use function CitOmni\Http\Tests\Support\mergeLastWins;
 
@@ -58,6 +59,7 @@ final class ArrDouble {
 
 require \dirname(__DIR__, 2) . '/src/Boot/Registry.php';
 require \dirname(__DIR__, 2) . '/src/Service/ErrorHandler.php';
+require \dirname(__DIR__, 2) . '/src/Service/Response.php';
 
 /** Exception with a string code, as a PDOException carries its SQLSTATE. */
 class StringCodeException extends \RuntimeException {
@@ -73,10 +75,11 @@ $errorHandler = mergeLastWins(Registry::CFG_HTTP['error_handler'], [
 	'log'    => ['path' => \CITOMNI_APP_PATH . '/logs'],
 	'render' => ['trigger' => (int)($_GET['render'] ?? 0), 'detail' => ['level' => 1]],
 ]);
-$handler = new ErrorHandler(new App([
+$app = new App([
 	'error_handler' => $errorHandler,
 	'locale'        => ['language' => (string)($_GET['lang'] ?? 'en')],
-]));
+]);
+$handler = new ErrorHandler($app);
 $handler->install();
 
 switch ((string)($_GET['case'] ?? '')) {
@@ -84,9 +87,7 @@ switch ((string)($_GET['case'] ?? '')) {
 	// An earlier response queued download headers, as Response::download() does, and failed
 	// before its body.
 	case 'download':
-		while (\ob_get_level() > 0) {
-			\ob_end_clean();
-		}
+		(new Response($app))->discardOutput();
 		\header('Content-Type: text/csv');
 		\header('Content-Disposition: attachment; filename="report.csv"');
 		\header('Content-Length: 5242880');
@@ -95,9 +96,7 @@ switch ((string)($_GET['case'] ?? '')) {
 	// Streaming had begun: headers and the first part of the body are out.
 	case 'stream-csv':
 	case 'stream-html':
-		while (\ob_get_level() > 0) {
-			\ob_end_clean();
-		}
+		(new Response($app))->discardOutput();
 		$csv = $_GET['case'] === 'stream-csv';
 		\header('Content-Type: ' . ($csv ? 'text/csv' : 'text/html; charset=UTF-8'));
 		echo $csv ? "id,amount\n1,100\n" : "<p>first rows</p>\n";

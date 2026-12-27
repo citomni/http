@@ -20,6 +20,9 @@
 		"ext-intl": "*",
 		"citomni/kernel": "^1.0.2.8"
 	},
+	"require-dev": {
+		"citomni/testing": "^1.0@dev"
+	},
 	"autoload": {
 		"psr-4": {
 			"CitOmni\\Http\\": "src/"

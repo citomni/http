@@ -709,6 +709,22 @@ The JSON methods use `JSON_THROW_ON_ERROR` with unescaped Unicode and slashes. T
 
 Do not call one of the terminating methods and then expect subsequent controller statements to execute. For downloads, always resolve and authorize the **server-owned path** before calling `download()`; a safe `Content-Disposition` filename is not file access control.
 
+### Writing the body yourself
+
+For a body that no method writes, such as a stream, call `discardOutput()` first. It discards what the request has printed, which would otherwise come before the body and make `Content-Length` wrong:
+
+```php
+$response = $this->app->response;
+
+$response->discardOutput();
+$response->setHeader('Content-Type', 'application/pdf');
+$response->setHeader('Content-Length', (string)$size);
+\fpassthru($stream);
+exit;
+```
+
+Use it instead of a loop around `ob_end_clean()`. PHP cannot remove every output buffer, and a loop until `ob_get_level()` is 0 never ends on one that it cannot. `discardOutput()` stops there, after emptying the buffer when PHP allows it.
+
 ---
 
 ## TemplateEngine
@@ -1903,6 +1919,8 @@ From the repository root:
 php tests/run.php
 ```
 
+The [runner](https://github.com/citomni/testing#runner) is in citomni/testing. The environment variable `CITOMNI_TEST_VENDOR` names a directory that holds that package and citomni/kernel as `<vendor>/<name>`, such as the `vendor/` of an app. Without it, `tests/run.php` fails.
+
 The runner invokes the component test suites under `tests/`, including:
 
 ```text
@@ -1916,6 +1934,7 @@ tests/nonce/run.php
 tests/post-max-size/run.php
 tests/registry/run.php
 tests/request/run.php
+tests/response/run.php
 tests/router/run.php
 tests/session/run.php
 tests/template-engine/run.php

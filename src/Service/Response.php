@@ -546,6 +546,45 @@ class Response extends BaseService {
 
 
 	// ----------------------------------------------------------------
+	// Buffered output
+	// ----------------------------------------------------------------
+
+
+	/**
+	 * Discard the output that PHP has buffered but not sent.
+	 *
+	 * Call it before writing a body that must reach the client byte for byte, such as a file:
+	 * Anything that the request has printed, such as a rendered notice, would otherwise come
+	 * first and make Content-Length wrong.
+	 *
+	 * Behavior:
+	 * - Removes the output buffers from the top down, with their content.
+	 * - Stops at a buffer that PHP cannot remove, such as one that a php.ini setting or an
+	 *   extension has started, and empties it when PHP allows that. What is left in it, and in
+	 *   the buffers below it, comes before the body.
+	 *
+	 * Typical usage:
+	 *   $this->app->response->discardOutput();
+	 *   $this->app->response->setHeader('Content-Length', (string)$size);
+	 *   \fpassthru($stream);
+	 *   exit;
+	 *
+	 * @return void
+	 */
+	public function discardOutput(): void {
+		while (\ob_get_level() > 0) {
+			// Without PHP_OUTPUT_HANDLER_REMOVABLE, every further round would fail like this one.
+			if (!@\ob_end_clean()) {
+				@\ob_clean();
+				break;
+			}
+		}
+	}
+
+
+
+
+	// ----------------------------------------------------------------
 	// File downloads
 	// ----------------------------------------------------------------
 
@@ -554,7 +593,7 @@ class Response extends BaseService {
 	 * Send a file as a download and end the request.
 	 *
 	 * Behavior:
-	 * - Discards all buffered output first, so the body is the file alone.
+	 * - Discards buffered output first, as discardOutput() does, so the body is the file alone.
 	 * - Answers 200 with X-Content-Type-Options "nosniff", Cache-Control "private",
 	 *   Accept-Ranges "none", Content-Length when the size is known, and Content-Type from
 	 *   mime_content_type(), or "application/octet-stream" when that function is missing or
@@ -567,6 +606,8 @@ class Response extends BaseService {
 	 * Notes:
 	 * - Goes on when headers were already sent: setStatus() logs it, PHP warns for each other
 	 *   header, and the file is appended to the output already sent.
+	 * - An output buffer that PHP cannot remove holds the whole file in memory, unless it has a
+	 *   chunk size.
 	 * - Sends any readable file the process can read: Never pass a path built from request
 	 *   input without checking it.
 	 *
@@ -577,15 +618,14 @@ class Response extends BaseService {
 	 * @param  string|null  $downloadName  File name for the client; null or "" for the name in $path.
 	 * @return never
 	 * @throws \RuntimeException  When $path is not a readable file, before anything is sent; or when it cannot be opened after the headers are sent.
+	 * @see \CitOmni\Http\Service\Response::discardOutput()  What happens to a buffer that PHP cannot remove.
 	 */
 	public function download(string $path, ?string $downloadName = null): never {
 		if (!\is_file($path) || !\is_readable($path)) {
 			throw new \RuntimeException('Download source not found or unreadable: ' . $path);
 		}
 
-		while (\ob_get_level() > 0) {
-			\ob_end_clean();
-		}
+		$this->discardOutput();
 		\ignore_user_abort(true);
 
 		\clearstatcache(true, $path); // Avoids stale sizes on some FSes
