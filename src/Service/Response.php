@@ -615,8 +615,8 @@ class Response extends BaseService {
 	 * Notes:
 	 * - Goes on when headers were already sent: setStatus() logs it, PHP warns for each other
 	 *   header, and the file is appended to the output already sent.
-	 * - An output buffer that PHP cannot remove holds the whole file in memory, unless it has a
-	 *   chunk size.
+	 * - An output buffer that PHP cannot remove can hold the whole file in memory, also when it
+	 *   has a chunk size.
 	 * - Sends any readable file the process can read: Never pass a path built from request
 	 *   input without checking it.
 	 *
