@@ -551,17 +551,18 @@ class Response extends BaseService {
 
 
 	/**
-	 * Discard the output that PHP has buffered but not sent.
+	 * Discard the output that PHP has buffered but not sent, or fail.
 	 *
-	 * Call it before writing a body that must reach the client byte for byte, such as a file:
-	 * Anything that the request has printed, such as a rendered notice, would otherwise come
-	 * first and make Content-Length wrong.
+	 * Call it before the headers of a body that must reach the client byte for byte, such as a
+	 * file: Anything that the request has printed, such as a rendered notice, would otherwise
+	 * come first and make Content-Length wrong.
 	 *
 	 * Behavior:
 	 * - Removes the output buffers from the top down, with their content.
 	 * - Stops at a buffer that PHP cannot remove, such as one that a php.ini setting or an
-	 *   extension has started, and empties it when PHP allows that. What is left in it, and in
-	 *   the buffers below it, comes before the body.
+	 *   extension has started, and empties it when PHP allows that. That buffer and those below
+	 *   it stay, and the body passes through them.
+	 * - Throws when output is left in a buffer that stays, because the body would follow it.
 	 *
 	 * Typical usage:
 	 *   $this->app->response->discardOutput();
@@ -570,12 +571,20 @@ class Response extends BaseService {
 	 *   exit;
 	 *
 	 * @return void
+	 * @throws \RuntimeException  When output is left that PHP cannot discard; the message names the buffer that PHP cannot remove.
 	 */
 	public function discardOutput(): void {
 		while (\ob_get_level() > 0) {
 			// Without PHP_OUTPUT_HANDLER_REMOVABLE, every further round would fail like this one.
 			if (!@\ob_end_clean()) {
 				@\ob_clean();
+
+				$buffers = \ob_get_status(true);
+				$left = \array_sum(\array_column($buffers, 'buffer_used'));
+				if ($left > 0) {
+					throw new \RuntimeException("Cannot discard the buffered output: {$left} bytes are left in or below the output buffer \"" . \array_last($buffers)['name'] . '", which PHP cannot remove.');
+				}
+
 				break;
 			}
 		}
@@ -617,7 +626,7 @@ class Response extends BaseService {
 	 * @param  string  $path  Filesystem path of the file.
 	 * @param  string|null  $downloadName  File name for the client; null or "" for the name in $path.
 	 * @return never
-	 * @throws \RuntimeException  When $path is not a readable file, before anything is sent; or when it cannot be opened after the headers are sent.
+	 * @throws \RuntimeException  When $path is not a readable file or output is left that PHP cannot discard, before anything is sent; or when the file cannot be opened after the headers are sent.
 	 * @see \CitOmni\Http\Service\Response::discardOutput()  What happens to a buffer that PHP cannot remove.
 	 */
 	public function download(string $path, ?string $downloadName = null): never {

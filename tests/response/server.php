@@ -17,15 +17,23 @@ namespace CitOmni\Http\Tests\Response;
 
 /*
  * What the server of the response suite runs before the Kernel, in every request: the class loading,
- * and an output buffer such as a php.ini setting or an extension can start. Not a suite of its own.
+ * and the output buffers that php.ini settings or extensions can start. Not a suite of its own.
  *
  * Request headers:
- * - X-Test-Buffer: <flags>   Starts the buffer. The flags are a sum of PHP_OUTPUT_HANDLER_*, which
- *                            says what PHP may do with it: empty, flush or remove it.
- * - X-Test-Printed: <text>   Printed into the buffer.
+ * - X-Test-Below: <text>     Starts an ordinary buffer, as output_buffering in php.ini does, and
+ *                            prints the text into it.
+ * - X-Test-Buffer: <flags>   Starts a buffer, on top of that one. The flags are a sum of
+ *                            PHP_OUTPUT_HANDLER_*, which says what PHP may do with it: empty, flush
+ *                            or remove it.
+ * - X-Test-Printed: <text>   Printed into the buffer of X-Test-Buffer.
  */
 
 require \dirname(__DIR__) . '/autoload.php';
+
+if (isset($_SERVER['HTTP_X_TEST_BELOW'])) {
+	\ob_start();
+	echo $_SERVER['HTTP_X_TEST_BELOW'];
+}
 
 if (isset($_SERVER['HTTP_X_TEST_BUFFER'])) {
 	\ob_start(null, 0, (int)$_SERVER['HTTP_X_TEST_BUFFER']);

@@ -34,8 +34,8 @@ use function CitOmni\Http\Tests\Support\test;
  * Notes:
  * - Needs citomni/kernel and citomni/testing in CITOMNI_TEST_VENDOR. It is skipped without the
  *   first and fails without the second.
- * - The requests go through the real Kernel in PHP's built-in web server. server.php starts the
- *   buffer that a request asks for.
+ * - The requests go through the real Kernel in PHP's built-in web server, which starts no buffer of
+ *   its own, whatever php.ini says. server.php starts those that a request asks for.
  * - max_execution_time ends a request that goes on forever, so that its case fails and the suite
  *   does not hang.
  */
@@ -75,7 +75,14 @@ $app = new TestApp(TempDir::create('http_response') . '/app', [], files: __DIR__
 $file = \str_repeat(\implode('', \array_map(\chr(...), \range(0, 255))), 1200);
 \file_put_contents($app->root . '/var/report.bin', $file);
 
-$server = $app->serve(__DIR__ . '/server.php', ['max_execution_time' => '2']);
+// The web server takes output_buffering from php.ini, unlike PHP on the command line. On Windows,
+// max_execution_time counts all time that passes, so it has room for a slow machine.
+$server = $app->serve(__DIR__ . '/server.php', [
+	'output_buffering'        => '0',
+	'output_handler'          => '',
+	'zlib.output_compression' => '0',
+	'max_execution_time'      => '5',
+]);
 
 
 /**
@@ -102,11 +109,11 @@ test('download() sends the file alone, under both names, and nothing that was pr
 	checkDownload($response, $file, 'Without a buffer before the app');
 	check(($name = $response['headers']['content-disposition'] ?? '') === 'attachment; filename="__rsrapport_2026.bin"; filename*=UTF-8\'\'%C3%85rsrapport%202026.bin', 'Content-Disposition is ' . $name);
 
-	checkDownload($server->request('GET', '/report.bin', ['X-Test-Buffer' => (string)\PHP_OUTPUT_HANDLER_STDFLAGS, 'X-Test-Printed' => PRINTED]), $file, 'With an ordinary buffer before the app');
+	checkDownload($server->request('GET', '/report.bin', ['X-Test-Below' => PRINTED]), $file, 'With an ordinary buffer before the app');
 });
 
 test('discardOutput() removes every buffer, with what was printed into it', function () use ($server): void {
-	$response = $server->request('GET', '/buffers.txt', ['X-Test-Buffer' => (string)\PHP_OUTPUT_HANDLER_STDFLAGS, 'X-Test-Printed' => PRINTED]);
+	$response = $server->request('GET', '/buffers.txt', ['X-Test-Below' => PRINTED, 'X-Test-Buffer' => (string)\PHP_OUTPUT_HANDLER_STDFLAGS, 'X-Test-Printed' => PRINTED]);
 
 	check($response['status'] === 200, 'Status ' . $response['status']);
 	check($response['body'] === '0', 'The body is ' . \json_encode($response['body']));
@@ -118,6 +125,7 @@ test('discardOutput() removes every buffer, with what was printed into it', func
 test('download() sends the whole file through a buffer that PHP cannot remove, and logs nothing', function () use ($app, $server, $file): void {
 	foreach (KEPT_BUFFERS as $can => $flags) {
 		checkDownload($server->request('GET', '/report.bin', ['X-Test-Buffer' => (string)$flags]), $file, 'With a buffer that PHP can ' . $can);
+		checkDownload($server->request('GET', '/report.bin', ['X-Test-Below' => '', 'X-Test-Buffer' => (string)$flags]), $file, 'With an ordinary buffer below one that PHP can ' . $can);
 	}
 
 	check(($errors = $app->errors()) === [], \count($errors) . ' errors were logged, such as ' . \json_encode($errors[0] ?? ''));
@@ -129,12 +137,24 @@ test('A buffer that stays is emptied when PHP allows it', function () use ($serv
 	}
 });
 
-test('What PHP can neither remove nor empty comes before the body, and nothing else does', function () use ($server): void {
-	foreach (['nothing', 'flush'] as $can) {
-		$response = $server->request('GET', '/buffers.txt', ['X-Test-Buffer' => (string)KEPT_BUFFERS[$can], 'X-Test-Printed' => PRINTED]);
+test('download() fails instead of sending the file after output that PHP cannot discard', function () use ($app, $server, $file): void {
+	$requests = [
+		'With text in a buffer that PHP can do nothing with' => ['X-Test-Buffer' => (string)KEPT_BUFFERS['nothing'], 'X-Test-Printed' => PRINTED],
+		'With text in a buffer that PHP can only flush'      => ['X-Test-Buffer' => (string)KEPT_BUFFERS['flush'], 'X-Test-Printed' => PRINTED],
+		'With text below a buffer that PHP can only empty'   => ['X-Test-Below' => PRINTED, 'X-Test-Buffer' => (string)KEPT_BUFFERS['empty']],
+	];
 
-		check($response['status'] === 200, 'With a buffer that PHP can ' . $can . ': Status ' . $response['status']);
-		check($response['body'] === PRINTED . '1', 'With a buffer that PHP can ' . $can . ': The body is ' . \json_encode($response['body']));
+	$app->errors(); // Takes what an earlier case has logged.
+
+	foreach ($requests as $what => $headers) {
+		$response = $server->request('GET', '/report.bin', $headers);
+
+		check($response['status'] === 500, $what . ': Status ' . $response['status']);
+		check(!\str_contains($response['body'], \substr($file, 0, 256)), $what . ': The file was sent');
+		check(!isset($response['headers']['content-disposition']), $what . ': The headers of the download were sent');
+
+		$errors = $app->errors();
+		check(\count($errors) === 1 && \str_contains($errors[0], \strlen(PRINTED) . ' bytes are left in or below the output buffer "default output handler"'), $what . ': Logged ' . \json_encode($errors));
 	}
 });
 

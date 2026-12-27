@@ -711,7 +711,7 @@ Do not call one of the terminating methods and then expect subsequent controller
 
 ### Writing the body yourself
 
-For a body that no method writes, such as a stream, call `discardOutput()` first. It discards what the request has printed, which would otherwise come before the body and make `Content-Length` wrong:
+For a body that no method writes, such as a stream, call `discardOutput()` before its headers. It discards what the request has printed, which would otherwise come before the body and make `Content-Length` wrong:
 
 ```php
 $response = $this->app->response;
@@ -723,7 +723,7 @@ $response->setHeader('Content-Length', (string)$size);
 exit;
 ```
 
-Use it instead of a loop around `ob_end_clean()`. PHP cannot remove every output buffer, and a loop until `ob_get_level()` is 0 never ends on one that it cannot. `discardOutput()` stops there, after emptying the buffer when PHP allows it.
+Use it instead of a loop around `ob_end_clean()`. PHP cannot remove every output buffer, and a loop until `ob_get_level()` is 0 never ends on one that it cannot. `discardOutput()` stops there, after emptying the buffer when PHP allows it. When output is still left, it throws, so the client gets an error instead of a damaged file with status 200.
 
 ---
 
