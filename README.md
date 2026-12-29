@@ -75,7 +75,7 @@ The vendor HTTP service map currently registers these IDs:
 
 These are **15** vendor baseline service IDs. Applications and providers can override registrations through the service-map merge. A different registered implementation may therefore occupy an ID in a particular application.
 
-The package also supplies `Kernel`, its vendor `Boot\Registry`, public and system controllers, the `Policy\FetchMetadataPolicy` decision class, pure `Util\Url` and `Util\RoutePath` helpers, installation scaffolds, templates, translations, and package-specific exceptions.
+The package also supplies `Kernel`, its vendor `Boot\Registry`, public and system controllers, the `Policy\FetchMetadataPolicy` decision class, pure `Util\PositiveInt`, `Util\RoutePath` and `Util\Url` helpers, installation scaffolds, templates, translations, and package-specific exceptions.
 
 ---
 
@@ -506,7 +506,7 @@ Built-in placeholder rules:
 | `{code}` | ASCII letters and digits |
 | Other names | One non-slash path segment |
 
-A matched pattern is **not** permission to trust the capture. Validate IDs, ownership, authorization, and domain constraints in application code.
+A matched pattern is **not** permission to trust the capture. Validate IDs, ownership, authorization, and domain constraints in application code. `{id}` also matches `0`, leading zeros and numbers above `PHP_INT_MAX`; [`PositiveInt`](#positive-integers) refuses them.
 
 Exact routes are tested first. Placeholder routes are tested in declaration order, with anchored matching. The router strips the app base prefix, decodes percent-escapes, rejects non-ASCII decoded paths, and normalizes trailing slashes. `http.router_case_insensitive` optionally lowers exact paths and enables case-insensitive regex matching; leave it false in standard deployments.
 
@@ -568,7 +568,7 @@ $request = $this->app->request;
 $method = $request->method();
 $search = (string)($request->get('q') ?? '');
 $email = (string)($request->post('email') ?? '');
-$page = (int)$request->input('page', 1, 'get');
+$page = PositiveInt::parse($request->input('page', null, 'get')) ?? 1; // See Positive integers below.
 
 $hasEmail = $request->hasPost('email');
 $filtered = $request->only(['email', 'name'], 'post');
@@ -595,6 +595,24 @@ $json = $request->json(); // Decoded associative array, or null.
 JSON parsing accepts JSON content types including `application/json` and `+json` media types, reads the raw body once, and preserves large integers as strings where needed. `json()` returning `null` is not by itself a detailed error report; distinguish an expected object from empty, invalid, or unexpected input in your controller.
 
 Native PHP file uploads arrive in `$_FILES`; `Request::hasFile()` is not part of the currently active API. For validated intake and storage of uploaded files, use [`citomni/upload`](https://github.com/citomni/upload).
+
+### Positive integers
+
+Query parameters, form fields and route captures arrive as text. `\CitOmni\Http\Util\PositiveInt` reads an id, a version or a page number from it:
+
+```php
+use CitOmni\Http\Util\PositiveInt;
+
+$articleId = PositiveInt::parse($this->app->request->get('id'));
+
+if ($articleId === null) {
+	$this->app->errorHandler->httpError(404, ['reason' => 'article_not_found']);
+}
+```
+
+`parse()` accepts one form of a number: ASCII digits without a leading zero, from `1` to `PHP_INT_MAX`. Everything else gives `null`, such as `0`, `007`, `+7`, `7.0`, `7abc`, a number above `PHP_INT_MAX`, an array or a missing value. It corrects nothing, unlike `(int)`, which reads `7abc` as `7`. What an invalid value leads to is the controller's decision, such as a 404, a field error or a default through `??`.
+
+A number in a JSON body is an int already and not text, so it gives `null` too. Check it with `is_int()`.
 
 ### Headers, client information, and URLs
 
@@ -1931,6 +1949,7 @@ tests/error-handler/run.php
 tests/fetch-metadata/run.php
 tests/maintenance/run.php
 tests/nonce/run.php
+tests/positive-int/run.php
 tests/post-max-size/run.php
 tests/registry/run.php
 tests/request/run.php
@@ -2010,6 +2029,7 @@ src/
 │   ├── TemplateEngine.php
 │   └── WebhooksAuth.php
 ├── Util/
+│   ├── PositiveInt.php
 │   ├── RoutePath.php
 │   └── Url.php
 └── Kernel.php
@@ -2028,7 +2048,7 @@ The boundaries are intentional:
 - `Controller/` contains the package's HTTP adapters, not application business workflows.
 - `Service/` provides registered App-aware HTTP capabilities.
 - `Enum/` and `Exception/` describe stable, explicit failure semantics.
-- `Util/Url` contains focused URL classification logic without an App dependency.
+- `Util/` contains pure functions without an App dependency.
 
 There is no Repository layer in this package because it does not own application SQL. Application Operations and Repositories live in the host app or in their relevant domain packages.
 
