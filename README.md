@@ -566,8 +566,8 @@ Access the current HTTP request through `$this->app->request`.
 $request = $this->app->request;
 
 $method = $request->method();
-$search = (string)($request->get('q') ?? '');
-$email = (string)($request->post('email') ?? '');
+$search = $request->getString('q') ?? '';
+$email = $request->postString('email') ?? '';
 $page = PositiveInt::parse($request->input('page', null, 'get')) ?? 1; // See Positive integers below.
 
 $hasEmail = $request->hasPost('email');
@@ -582,6 +582,8 @@ $json = $request->json(); // Decoded associative array, or null.
 | `method()` | Uppercase method (`GET` by default) |
 | `get(?string $key = null)` | One query value or the complete GET map |
 | `post(?string $key = null)` | One submitted value or the complete POST map |
+| `getString(string $key)` | One query value as it was sent, or `null` when it is missing or not a string |
+| `postString(string $key)` | One submitted value as it was sent, or `null` when it is missing or not a string |
 | `input(?string $key = null, mixed $default = null, string $source = 'auto')` | GET for GET requests, otherwise POST; explicit `get` or `post` supported |
 | `has(string $key)` | Key exists in GET or POST, including an empty value |
 | `hasPost(string $key)` | Key exists in POST |
@@ -589,6 +591,8 @@ $json = $request->json(); // Decoded associative array, or null.
 | `except(array $keys, string $source = 'auto')` | Input map without selected keys |
 | `sanitize(string $key, string $method = 'both')` | Trimmed, HTML-escaped string or `null` |
 | `json()` | Lazily decoded JSON map, or `null` for invalid/non-JSON input |
+
+Read a text with `getString()` or `postString()`, not with a cast. A client can send any field as a list, because PHP parses `email[]=x` into an array. `(string)` turns that into the text `Array`, with a PHP warning, while the two methods give `null`, as for a missing field. An empty field gives `''`. What `null` leads to is the controller's decision, such as a default through `??` or a field error.
 
 `sanitize()` is **output escaping**, not domain validation or SQL escaping. Validate length, type, range, encoding, and business rules separately. Prefer storing validated, unescaped data and escaping when rendering it.
 
@@ -1265,7 +1269,7 @@ $this->app->flash->warning('Review the new options.');
 $this->app->flash->error('Please correct the form.');
 
 $this->app->flash->old([
-	'email' => (string)($this->app->request->post('email') ?? ''),
+	'email' => $this->app->request->postString('email') ?? '',
 ]);
 
 $this->app->flash->fieldErrors([
@@ -1953,6 +1957,7 @@ tests/positive-int/run.php
 tests/post-max-size/run.php
 tests/registry/run.php
 tests/request/run.php
+tests/request-text/run.php
 tests/response/run.php
 tests/router/run.php
 tests/session/run.php

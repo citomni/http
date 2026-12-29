@@ -224,6 +224,46 @@ class Request extends BaseService {
 
 
 	/**
+	 * Return one query parameter that was sent as text.
+	 *
+	 * Behavior:
+	 * - Returns the text as sent, also when it is empty. Nothing is trimmed, escaped or checked.
+	 * - Null when the parameter is missing or is not a string. PHP parses "?q[]=x" into an array.
+	 *
+	 * Typical usage:
+	 *   $search = $this->app->request->getString('q') ?? '';
+	 *
+	 * @param  string  $key  Parameter name.
+	 * @return string|null
+	 */
+	public function getString(string $key): ?string {
+		$value = $_GET[$key] ?? null;
+
+		return \is_string($value) ? $value : null;
+	}
+
+
+	/**
+	 * Return one form body field that was sent as text.
+	 *
+	 * Behavior:
+	 * - Returns the text as sent, also when it is empty. Nothing is trimmed, escaped or checked.
+	 * - Null when the field is missing or is not a string. PHP parses "email[]=x" into an array.
+	 *
+	 * Typical usage:
+	 *   $email = $this->app->request->postString('email') ?? '';
+	 *
+	 * @param  string  $key  Field name.
+	 * @return string|null
+	 */
+	public function postString(string $key): ?string {
+		$value = $_POST[$key] ?? null;
+
+		return \is_string($value) ? $value : null;
+	}
+
+
+	/**
 	 * Return one input value, or all input, from the query or the form body.
 	 *
 	 * Behavior:
@@ -1120,7 +1160,7 @@ class Request extends BaseService {
 		}
 
 		// Byte mask with $maskBits leading 1s; IPv4 /20 is 11111111 11111111 11110000 00000000.
-		$fullBytes = intdiv($maskBits, 8);
+		$fullBytes = \intdiv($maskBits, 8);
 		$remBits   = $maskBits % 8;
 
 		$mask = $fullBytes > 0 ? \str_repeat("\xFF", $fullBytes) : '';
