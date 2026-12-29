@@ -612,7 +612,7 @@ if ($articleId === null) {
 
 `parse()` accepts one form of a number: ASCII digits without a leading zero, from `1` to `PHP_INT_MAX`. Everything else gives `null`, such as `0`, `007`, `+7`, `7.0`, `7abc`, a number above `PHP_INT_MAX`, an array or a missing value. It corrects nothing, unlike `(int)`, which reads `7abc` as `7`. What an invalid value leads to is the controller's decision, such as a 404, a field error or a default through `??`.
 
-A number in a JSON body is an int already and not text, so it gives `null` too. Check it with `is_int()`.
+`parse()` reads text, so every number in a JSON body gives `null`. `Request::json()` decodes it as an int or a float, and keeps an integer outside PHP's range as a string. For a positive int from JSON, check both the type and the value: `\is_int($value) && $value > 0`.
 
 ### Headers, client information, and URLs
 

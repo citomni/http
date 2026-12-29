@@ -50,8 +50,8 @@ class PositiveInt {
 	 */
 	public static function parse(mixed $value): ?int {
 		// The pattern decides the form. The filter below would also take a sign and whitespace
-		// around the number.
-		if (!\is_string($value) || \preg_match('/^[1-9][0-9]*$/D', $value) !== 1) {
+		// around the number. No int has more than 19 digits, so a longer text is not read to its end.
+		if (!\is_string($value) || \preg_match('/^[1-9][0-9]{0,18}$/D', $value) !== 1) {
 			return null;
 		}
 
