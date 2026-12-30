@@ -360,15 +360,15 @@ class Response extends BaseService {
 	 *
 	 * @param  array<mixed>  $data  Data to encode.
 	 * @param  bool  $di  Pretty-print the JSON.
-	 * @return void  Never returns: json() ends the request.
+	 * @return never
 	 * @see \CitOmni\Http\Service\Response::noCache()  The cache headers.
 	 * @see \CitOmni\Http\Service\Response::json()  The body and the end of the request.
 	 */
-	public function jsonNoCache(array $data, bool $di = false): void {
+	public function jsonNoCache(array $data, bool $di = false): never {
 		$this->noCache();
 		$this->json($data, $di);
 	}
-	
+
 
 	/**
 	 * Set the status, write data as a JSON body and end the request.
@@ -411,11 +411,11 @@ class Response extends BaseService {
 	 * @param  array<mixed>  $data  Data to encode.
 	 * @param  int  $statusCode  HTTP status code.
 	 * @param  bool  $di  Pretty-print the JSON.
-	 * @return void  Never returns: jsonStatus() ends the request.
+	 * @return never
 	 * @see \CitOmni\Http\Service\Response::noCache()  The cache headers.
 	 * @see \CitOmni\Http\Service\Response::jsonStatus()  The status, the body and the end of the request.
 	 */
-	public function jsonStatusNoCache(array $data, int $statusCode = 200, bool $di = false): void {
+	public function jsonStatusNoCache(array $data, int $statusCode = 200, bool $di = false): never {
 		$this->noCache();
 		$this->jsonStatus($data, $statusCode, $di);
 	}
