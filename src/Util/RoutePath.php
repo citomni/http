@@ -16,13 +16,14 @@ declare(strict_types=1);
 namespace CitOmni\Http\Util;
 
 /**
- * RoutePath: Util with the pure function that turns a request URI into the app's route path.
+ * RoutePath: Util with the pure functions that turn a request URI into an app path.
  *
- * Keeps the meaning of a request path in one place, so routing and every pre-dispatch path
- * rule see the same path. Reading the request values belongs to the caller.
+ * Keeps the meaning of a request path in one place, so routing, every pre-dispatch path rule,
+ * controllers and templates see the same path. Reading the request values belongs to the caller.
  *
  * Rules:
  * - Pure: Every result depends only on the arguments.
+ * - Take the mount path off only through belowMount(), so every result starts at the app's root.
  */
 class RoutePath {
 
@@ -30,12 +31,6 @@ class RoutePath {
 	 * Return the route path of a request: The path below the app's mount path, decoded.
 	 *
 	 * Behavior:
-	 * - Drops the query string, then the mount path. The mount path is the path of
-	 *   $publicRootUrl without trailing slashes or, when that is empty, the directory of
-	 *   $scriptName with backslashes as slashes and without a trailing "/public".
-	 * - Removes the mount path in any ASCII letter case, but only where the path ends or
-	 *   continues with "/" after it: Mount path "/app" turns "/APP/x" into "/x". Any other
-	 *   path, "/apple" included, is kept whole.
 	 * - Percent-decodes once (rawurldecode(), so "+" stays "+"), after the mount path is
 	 *   removed, so an encoded "%2F" becomes a slash of the route path.
 	 * - Removes trailing slashes; an empty result becomes "/".
@@ -50,10 +45,39 @@ class RoutePath {
 	 * @param  string  $scriptName       Script path of the front controller, such as "/app/public/index.php".
 	 * @param  bool    $caseInsensitive  True for case-insensitive routing.
 	 * @return string  Path with a leading slash when the remainder has one, and no trailing slash except "/".
+	 * @see \CitOmni\Http\Util\RoutePath::belowMount()  What the mount path is, and which paths are below it.
 	 */
 	public static function resolve(string $requestUri, string $publicRootUrl, string $scriptName, bool $caseInsensitive): string {
+		$uri = self::belowMount($requestUri, $publicRootUrl, $scriptName);
+		$uri = \rtrim(\rawurldecode($uri), '/') ?: '/';
+		return $caseInsensitive ? \strtolower($uri) : $uri;
+	}
+
+
+	/**
+	 * Return the path of a request below the app's mount path, as it was sent.
+	 *
+	 * Behavior:
+	 * - Drops the query string, then the mount path. The mount path is the path of
+	 *   $publicRootUrl without trailing slashes or, when that is empty, the directory of
+	 *   $scriptName with backslashes as slashes and without a trailing "/public".
+	 * - Removes the mount path in any ASCII letter case, but only where the path ends or
+	 *   continues with "/" after it: Mount path "/app" turns "/APP/x" into "/x". Any other
+	 *   path, "/apple" included, is kept whole.
+	 * - An empty result becomes "/". Nothing else changes: The result is not decoded and keeps
+	 *   its letter case and trailing slashes.
+	 *
+	 * Typical usage:
+	 *   $path = RoutePath::belowMount('/app/users/42/?tab=1', 'https://example.com/app', '/index.php'); // '/users/42/'
+	 *
+	 * @param  string  $requestUri     Raw request URI, query string included.
+	 * @param  string  $publicRootUrl  Public root URL, or '' to use $scriptName.
+	 * @param  string  $scriptName     Script path of the front controller, such as "/app/public/index.php".
+	 * @return string  Path with a leading slash when the remainder has one.
+	 */
+	public static function belowMount(string $requestUri, string $publicRootUrl, string $scriptName): string {
 		$query = \strpos($requestUri, '?');
-		$uri = ($query === false ? $requestUri : \substr($requestUri, 0, $query)) ?: '/';
+		$uri = $query === false ? $requestUri : \substr($requestUri, 0, $query);
 		$basePrefix = $publicRootUrl !== '' ? \rtrim((string)(\parse_url($publicRootUrl, \PHP_URL_PATH) ?? ''), '/') : '';
 
 		if ($basePrefix === '') {
@@ -74,7 +98,6 @@ class RoutePath {
 			}
 		}
 
-		$uri = \rtrim(\rawurldecode($uri), '/') ?: '/';
-		return $caseInsensitive ? \strtolower($uri) : $uri;
+		return $uri === '' ? '/' : $uri;
 	}
 }

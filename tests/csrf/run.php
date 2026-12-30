@@ -58,7 +58,7 @@ if (\PHP_SAPI !== 'cli') {
 \define('CITOMNI_APP_PATH', \sys_get_temp_dir() . '/citomni_http_csrf_test_unused');
 
 require \dirname(__DIR__) . '/support/doubles.php';
-foreach (['Boot/Registry', 'Enum/CsrfFailureReason', 'Exception/CsrfException', 'Exception/CsrfVerificationException', 'Service/Request', 'Service/Csrf'] as $file) {
+foreach (['Boot/Registry', 'Enum/CsrfFailureReason', 'Exception/CsrfException', 'Exception/CsrfVerificationException', 'Util/RoutePath', 'Service/Request', 'Service/Csrf'] as $file) {
 	require \dirname(__DIR__, 2) . '/src/' . $file . '.php';
 }
 

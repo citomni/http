@@ -15,6 +15,7 @@ declare(strict_types=1);
 
 namespace CitOmni\Http\Service;
 
+use CitOmni\Http\Util\RoutePath;
 use CitOmni\Kernel\Service\BaseService;
 
 
@@ -765,32 +766,29 @@ class Request extends BaseService {
 
 
 	/**
-	 * Return the path relative to the app's root.
+	 * Return the path of the request below the app's root, as the client sent it.
+	 *
+	 * Gives the path that the Router matches, before it is decoded.
 	 *
 	 * Behavior:
-	 * - Removes the path of baseUrl() from the front of pathRaw(), so "/app/users" gives
-	 *   "/users" for an app at /app; the root itself gives "/".
-	 * - Returns pathRaw() unchanged when the app is at the web root or the path does not start
-	 *   with the app's path.
+	 * - For an app at /app, "/app/users/" and "/APP/users/" give "/users/", and the root itself
+	 *   gives "/".
+	 * - Returns a path outside the app whole: For the same app, "/apple" stays "/apple".
+	 * - Finds the app's root in CITOMNI_PUBLIC_ROOT_URL and the script name. Where the constant
+	 *   is not defined, cfg http.base_url takes its place.
 	 *
-	 * Notes:
-	 * - The app's path is matched as a string prefix, not by segment: For an app at /app,
-	 *   "/apple" gives "le".
-	 *
-	 * @return string  Not decoded.
-	 * @see \CitOmni\Http\Service\Request::baseUrl()  Where the app's root comes from.
+	 * @return string  Not decoded; a trailing slash stays.
+	 * @see \CitOmni\Http\Util\RoutePath::belowMount()  How the root is found, and which paths are below it.
+	 * @see \CitOmni\Http\Service\Router::run()  The path that the Router matches.
 	 */
 	public function pathFromAppRoot(): string {
-		$path = $this->pathRaw();
-		$base = (string)\parse_url($this->baseUrl(), \PHP_URL_PATH);
-		$base = \rtrim($base, '/');
-
-		if ($base !== '' && \str_starts_with($path, $base)) {
-			$trimmed = \substr($path, \strlen($base));
-			return $trimmed !== '' ? $trimmed : '/';
-		}
-
-		return $path;
+		// These must be the values that Router::run() resolves with, or the two find different
+		// roots. Not baseUrl(): Without a configured URL, it guesses the root from this very path.
+		return RoutePath::belowMount(
+			$this->uri(),
+			(string)(\defined('CITOMNI_PUBLIC_ROOT_URL') ? \CITOMNI_PUBLIC_ROOT_URL : $this->app->cfg->http->base_url),
+			(string)($_SERVER['SCRIPT_NAME'] ?? ($_SERVER['PHP_SELF'] ?? '/index.php'))
+		);
 	}
 
 

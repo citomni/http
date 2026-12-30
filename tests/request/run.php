@@ -55,13 +55,14 @@ if (\PHP_SAPI !== 'cli') {
 
 require \dirname(__DIR__) . '/support/doubles.php';
 require \dirname(__DIR__) . '/support/fixtures.php';
-foreach (['Boot/Registry', 'Service/Request'] as $file) {
+foreach (['Boot/Registry', 'Util/RoutePath', 'Service/Request'] as $file) {
 	require \dirname(__DIR__, 2) . '/src/' . $file . '.php';
 }
 
 const BASE_SERVER = [
 	'REQUEST_METHOD' => 'GET',
 	'REQUEST_URI'    => '/path?x=1',
+	'SCRIPT_NAME'    => '/index.php',
 	'QUERY_STRING'   => 'x=1',
 	'HTTP_HOST'      => 'example.test',
 	'SERVER_PORT'    => '80',
@@ -207,12 +208,48 @@ try {
 		same(['/', '/', ''], [$request->uri(), $request->pathRaw(), $request->queryString()]);
 	});
 
-	check('pathFromAppRoot() strips the base path of http.base_url', function (): void {
+	check('pathFromAppRoot() takes the path of http.base_url off and leaves the rest as it was sent', function (): void {
 		$http = ['base_url' => 'https://example.test/app/'];
-		foreach (['/app/users' => '/users', '/app/users/' => '/users/', '/app' => '/', '/app/' => '/', '/other' => '/other', '/' => '/'] as $path => $expected) {
-			same($expected, requestFor(['REQUEST_URI' => $path . '?x=1'], $http)->pathFromAppRoot(), $path);
+		foreach (['/app/users' => '/users', '/app/users/' => '/users/', '/app/Users//42' => '/Users//42', '/app/a%2Fb%20c+d' => '/a%2Fb%20c+d', '/app/app/x' => '/app/x', '/other' => '/other'] as $path => $expected) {
+			same($expected, requestFor(['REQUEST_URI' => $path . '?next=/app/x'], $http)->pathFromAppRoot(), $path);
 		}
-		same('/users', requestFor(['REQUEST_URI' => '/users'], ['base_url' => 'https://example.test/'])->pathFromAppRoot(), 'app at the web root');
+	});
+
+	check('pathFromAppRoot() takes the path of the app off in any letter case', function (): void {
+		foreach (['https://example.test/app', 'https://example.test/App'] as $baseUrl) {
+			foreach (['/app/users' => '/users', '/App/member/security.html' => '/member/security.html', '/APP/Users/' => '/Users/'] as $path => $expected) {
+				same($expected, requestFor(['REQUEST_URI' => $path], ['base_url' => $baseUrl])->pathFromAppRoot(), $path . ' with ' . $baseUrl);
+			}
+		}
+	});
+
+	check('pathFromAppRoot() keeps a path that only starts with the same letters as the path of the app', function (): void {
+		foreach (['/apple.html', '/APPLE', '/app.html', '/app-old/users', '/app%2Fusers', '/ap'] as $path) {
+			same($path, requestFor(['REQUEST_URI' => $path], ['base_url' => 'https://example.test/app'])->pathFromAppRoot(), $path);
+		}
+	});
+
+	check('pathFromAppRoot() gives "/" for the root of the app', function (): void {
+		foreach (['/app', '/app/', '/App', '/APP/', '/app?x=1', '/app/?x=1', '/', ''] as $uri) {
+			same('/', requestFor(['REQUEST_URI' => $uri], ['base_url' => 'https://example.test/app'])->pathFromAppRoot(), $uri);
+		}
+	});
+
+	check('pathFromAppRoot() gives the whole path for an app at the web root', function (): void {
+		foreach (['https://example.test' => '/index.php', 'https://example.test/' => '/public/index.php', '' => '/index.php'] as $baseUrl => $script) {
+			foreach (['/', '/users', '/member/security.html', '/App/users/'] as $path) {
+				same($path, requestFor(['REQUEST_URI' => $path . '?x=1', 'SCRIPT_NAME' => $script], ['base_url' => $baseUrl])->pathFromAppRoot(), "{$path} with \"{$baseUrl}\"");
+			}
+		}
+	});
+
+	check('pathFromAppRoot() finds the app by SCRIPT_NAME when http.base_url has no path', function (): void {
+		foreach (['/app/public/index.php', '/app/index.php'] as $script) {
+			foreach (['/app/users/' => '/users/', '/App/users' => '/users', '/app' => '/', '/apple.html' => '/apple.html'] as $path => $expected) {
+				same($expected, requestFor(['REQUEST_URI' => $path, 'SCRIPT_NAME' => $script], ['base_url' => 'https://example.test'])->pathFromAppRoot(), $path . ' to ' . $script);
+			}
+		}
+		same('/app/users', requestFor(['REQUEST_URI' => '/app/users', 'SCRIPT_NAME' => '/app/index.php'], ['base_url' => 'https://example.test/shop'])->pathFromAppRoot(), 'a path in http.base_url wins');
 	});
 
 	check('baseUrl() and fullUrl() normalize slashes and omit default ports', function (): void {
@@ -259,7 +296,7 @@ try {
 	/**
 	 * Ask the fixture for one report.
 	 *
-	 * @param array<string, string> $query  Fixture settings: peer, trust, proxies, arg, root.
+	 * @param array<string, string> $query  Fixture settings: peer, trust, proxies, arg, root, script.
 	 */
 	$report = static function (array $query, array $headers = [], string $method = 'GET', string $body = '', string $path = '/report') use ($server): array {
 		$r = $server->request($method, $path . '?' . \http_build_query($query), $headers, $body);
@@ -317,6 +354,23 @@ try {
 		same(['https://example.test/app/', '/users'], [$r['base_url'], $r['path']]);
 		$r = $report(['root' => 'https://example.test/'], [], 'GET', '', '/users');
 		same(['https://example.test/', '/users'], [$r['base_url'], $r['path']]);
+	});
+
+	check('pathFromAppRoot() gives the path that the Router matches, before it is decoded', function () use ($report): void {
+		$requests = [
+			// CITOMNI_PUBLIC_ROOT_URL, SCRIPT_NAME, request path, pathFromAppRoot(), path of the Router.
+			['https://example.test/app', '/index.php', '/app/Users%20A/42/', '/Users%20A/42/', '/Users A/42'],
+			['https://example.test/app', '/app/public/index.php', '/App/member/security.html', '/member/security.html', '/member/security.html'],
+			['https://example.test/app', '/app/public/index.php', '/APP', '/', '/'],
+			['https://example.test/app', '/index.php', '/apple.html', '/apple.html', '/apple.html'],
+			['https://example.test', '/index.php', '/app/users/', '/app/users/', '/app/users'],
+			['https://example.test', '/app/public/index.php', '/app/users/', '/users/', '/users'],
+			['', '/index.php', '/member/security.html', '/member/security.html', '/member/security.html'],
+		];
+		foreach ($requests as [$root, $script, $path, $fromAppRoot, $routed]) {
+			$r = $report(['root' => $root, 'script' => $script], [], 'GET', '', $path);
+			same([$fromAppRoot, $routed], [$r['path'], $r['routed']], "{$path} to {$script} with \"{$root}\"");
+		}
 	});
 
 } finally {

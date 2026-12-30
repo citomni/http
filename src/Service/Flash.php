@@ -231,7 +231,10 @@ class Flash extends BaseService {
 	 * - An empty $fields changes nothing.
 	 *
 	 * Typical usage:
-	 *   $this->app->flash->old($this->app->request->only(['username', 'email']));
+	 *   $this->app->flash->old([
+	 *       'username' => $this->app->request->postString('username') ?? '',
+	 *       'email'    => $this->app->request->postString('email') ?? '',
+	 *   ]);
 	 *
 	 * @param  array<string,mixed>  $fields  Values by field name.
 	 * @return void
