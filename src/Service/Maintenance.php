@@ -15,6 +15,7 @@ declare(strict_types=1);
 
 namespace CitOmni\Http\Service;
 
+use CitOmni\Http\Util\RoutePath;
 use CitOmni\Kernel\Service\BaseService;
 
 
@@ -30,6 +31,8 @@ use CitOmni\Kernel\Service\BaseService;
  * - Change the flag only through writeFlagFile(), and clear the snapshot after every write.
  * - Keep the flag file a PHP file that only returns an array: It is included, not parsed.
  * - Accept the literal "unknown" in an allowlist only where allowUnknownToken() allows it.
+ * - Read the request path only through RoutePath::resolve(), so the guard sees the path that
+ *   routing sees.
  */
 class Maintenance extends BaseService {
 
@@ -51,7 +54,7 @@ class Maintenance extends BaseService {
 	 * Call it before routing, so a blocked request never reaches a controller.
 	 *
 	 * Behavior:
-	 * - Returns without output when maintenance is off, when the app-relative request path
+	 * - Returns without output when maintenance is off, when the path that the Router matches
 	 *   starts with /_system/, or when Request::ip() is in the allowlist.
 	 * - Otherwise answers 503 and exits:
 	 *     - Status and headers, unless headers were already sent: Retry-After with the snapshot's
@@ -74,39 +77,24 @@ class Maintenance extends BaseService {
 	 *
 	 * @return void
 	 * @see \CitOmni\Http\Service\Maintenance::snapshot()  Where the state, the allowlist and retry_after come from.
+	 * @see \CitOmni\Http\Service\Router::run()  The path that the Router matches.
 	 */
 	public function guard(): void {
-		
 		$state = $this->snapshot();
 
 		if (!$state['enabled']) {
 			return;
 		}
 
+		// These must be the values that Router::run() resolves with, or the two read different paths.
+		$path = RoutePath::resolve(
+			(string)($_SERVER['REQUEST_URI'] ?? '/'),
+			\defined('CITOMNI_PUBLIC_ROOT_URL') ? \CITOMNI_PUBLIC_ROOT_URL : '',
+			(string)($_SERVER['SCRIPT_NAME'] ?? ($_SERVER['PHP_SELF'] ?? '/index.php')),
+			(bool)$this->app->cfg->http->router_case_insensitive
+		);
+
 		// System endpoints stay reachable under maintenance. Assumes each one authenticates its caller.
-		$uri = (string)($_SERVER['REQUEST_URI'] ?? '');
-		$path = (string)(\explode('?', $uri, 2)[0] ?? '');
-		if ($path !== '' && $path[0] !== '/') {
-			$path = '/' . $path;
-		}
-
-		// The app base path comes from SCRIPT_NAME, so an app in a subdirectory matches too.
-		$script = (string)($_SERVER['SCRIPT_NAME'] ?? '');
-		$base = \rtrim(\str_replace('\\', '/', \dirname($script)), '/');
-
-		// An entry script in public/ serves the app from the parent directory.
-		if ($base !== '' && \substr($base, -7) === '/public') {
-			$base = \substr($base, 0, -7);
-			$base = $base === '' ? '' : \rtrim($base, '/');
-		}
-
-		if ($base !== '' && ($path === $base || \str_starts_with($path, $base . '/'))) {
-			$path = \substr($path, \strlen($base));
-			if ($path === '') {
-				$path = '/';
-			}
-		}
-
 		if (\str_starts_with($path, '/_system/')) {
 			return;
 		}
@@ -351,7 +339,7 @@ class Maintenance extends BaseService {
 		$retry = \max(0, $retry);
 
 		$this->writeFlagFile(false, [], $retry);
-		
+
 		$this->logToggle('disabled', []);
 
 		$this->snapshot = null;
@@ -387,7 +375,7 @@ class Maintenance extends BaseService {
 		if (\is_string($path) && $path !== '') {
 			return $path;
 		}
-		return CITOMNI_APP_PATH . '/var/flags/maintenance.php';
+		return \CITOMNI_APP_PATH . '/var/flags/maintenance.php';
 	}
 
 
@@ -667,7 +655,7 @@ class Maintenance extends BaseService {
 		// Not in stage: Stage should behave like production, with real client IPs and proxy cfg.
 		return \defined('CITOMNI_ENVIRONMENT') && \CITOMNI_ENVIRONMENT === 'dev';
 	}
-	
+
 
 	/**
 	 * Log a maintenance toggle, when a log service is registered.

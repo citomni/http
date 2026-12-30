@@ -1952,6 +1952,7 @@ tests/csrf/run.php
 tests/error-handler/run.php
 tests/fetch-metadata/run.php
 tests/maintenance/run.php
+tests/maintenance-guard/run.php
 tests/nonce/run.php
 tests/positive-int/run.php
 tests/post-max-size/run.php

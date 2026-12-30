@@ -783,7 +783,9 @@ class Request extends BaseService {
 	 */
 	public function pathFromAppRoot(): string {
 		// These must be the values that Router::run() resolves with, or the two find different
-		// roots. Not baseUrl(): Without a configured URL, it guesses the root from this very path.
+		// roots. Assumes that the constant is defined before anything is routed: http.base_url is
+		// for an App that no Kernel has booted, such as one in a test. Not baseUrl(): Without a
+		// configured URL, it guesses the root from this very path.
 		return RoutePath::belowMount(
 			$this->uri(),
 			(string)(\defined('CITOMNI_PUBLIC_ROOT_URL') ? \CITOMNI_PUBLIC_ROOT_URL : $this->app->cfg->http->base_url),

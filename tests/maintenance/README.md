@@ -41,3 +41,4 @@ Missing keys:
 - Writes are 1 ms apart. Names from before microseconds and nonce stop at 0.1 ms, so they do not collide when the suite runs against that code.
 - `MaintenanceProbe` exposes `resolveBackupPolicy()` for the case with filesystem roots, where nothing may be written.
 - A request double answers `ip()` for `enable()`. No log service is registered, so `logToggle()` writes nothing.
+- `guard()` is covered by the maintenance-guard suite (`tests/maintenance-guard/run.php`).
