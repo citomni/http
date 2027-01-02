@@ -434,24 +434,45 @@ class TemplateEngine extends BaseService {
 
 
 			/**
-			 * $dt: Format a moment with an ICU pattern.
+			 * $dt: Format a moment in the app's local time, or a date as it is, with an ICU pattern.
 			 *
 			 * Typical usage:
 			 *   {{ $dt($user['created_at'], 'yyyy-MM-dd HH:mm') }}
 			 *
-			 * @param  null|string|int|\DateTimeInterface  $when  Moment; null for now.
+			 * @param  null|string|int|\DateTimeInterface  $when  Moment or date; null for now.
 			 * @param  string  $pattern  ICU date and time pattern.
-			 * @param  string|null  $tzName  Timezone override.
+			 * @param  string|null  $tzName  Timezone to show a moment in.
 			 * @param  string|null  $locale  Locale override, such as en_US.
 			 * @return string
 			 * @throws \RuntimeException  When the datetime service is not registered.
-			 * @see \CitOmni\Http\Service\Datetime::format()  Accepted values and failures.
+			 * @see \CitOmni\Http\Service\Datetime::format()  Accepted values, how each is read, and failures.
 			 */
 			'dt' => function (null|string|int|\DateTimeInterface $when, string $pattern, ?string $tzName = null, ?string $locale = null): string {
 				if (!$this->app->hasService('datetime')) {
 					throw new \RuntimeException("Datetime service not available.");
 				}
 				return $this->app->datetime->format($when, $pattern, $tzName, $locale);
+			},
+
+
+			/**
+			 * $dtLocal: Format the value of a _local column as it was typed, with an ICU pattern.
+			 *
+			 * Typical usage:
+			 *   {{ $dtLocal($concert['start_local'], 'd. MMMM yyyy HH:mm') }}
+			 *
+			 * @param  string  $local  Date and time without a timezone.
+			 * @param  string  $pattern  ICU date and time pattern.
+			 * @param  string|null  $locale  Locale override, such as en_US.
+			 * @return string
+			 * @throws \RuntimeException  When the datetime service is not registered.
+			 * @see \CitOmni\Http\Service\Datetime::formatLocal()  Accepted values and failures.
+			 */
+			'dtLocal' => function (string $local, string $pattern, ?string $locale = null): string {
+				if (!$this->app->hasService('datetime')) {
+					throw new \RuntimeException("Datetime service not available.");
+				}
+				return $this->app->datetime->formatLocal($local, $pattern, $locale);
 			},
 
 

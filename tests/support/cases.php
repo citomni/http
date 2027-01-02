@@ -162,6 +162,29 @@ function check(bool $condition, string $message): void {
 
 
 /**
+ * Fail the current case unless the action throws the expected class.
+ *
+ * @param  string  $class  Expected exception class.
+ * @param  \Closure  $action  Code that must throw.
+ * @return \Throwable  The thrown exception, for further checks.
+ * @throws \CitOmni\Http\Tests\Support\CheckFailed  When nothing or something else is thrown.
+ */
+function throws(string $class, \Closure $action): \Throwable {
+	try {
+		$action();
+	} catch (CheckFailed $e) {
+		throw $e;
+	} catch (\Throwable $e) {
+		check($e instanceof $class, 'Expected ' . $class . ', got ' . $e::class . ': ' . $e->getMessage());
+
+		return $e;
+	}
+
+	throw new CheckFailed('Expected ' . $class . ', nothing was thrown');
+}
+
+
+/**
  * Collapse a multi-line message to one line.
  *
  * @param  string  $text

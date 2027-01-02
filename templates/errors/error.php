@@ -16,7 +16,7 @@ declare(strict_types=1);
 
 /** @var array{
  *   status:int,status_text:string,title?:string,message?:string,
- *   error_id?:string,request_id?:string,year?:int|string,
+ *   error_id?:string,request_id?:string,timestamp?:string,year?:int|string,
  *   details?:array<string,mixed>|null,type?:string
  * } $data
  */
@@ -28,6 +28,7 @@ $status		= (int)($data['status'] ?? 500);
 // $subtitle	= $status . ' ' . $statusText;
 $errorId	= (string)($data['error_id'] ?? '');
 $requestId	= (string)($data['request_id'] ?? '');
+$timestamp	= (string)($data['timestamp'] ?? '');
 $details	= $data['details'] ?? null; // array|null
 $is4xx		= ($status >= 400 && $status < 500);
 $is5xx		= ($status >= 500);
@@ -421,12 +422,8 @@ $quaternary_label_txt	= (string)($txt['page_txt']['quaternary_label'] ?? 'Report
 			<section class="body">
 				<p class="lead"><?= $e($lead_text) ?></p>
 				
-				<?php
-				$tsIso  = is_array($details) ? (string)($details['ts'] ?? '') : '';
-				$tsDisp = $tsIso !== '' ? (new DateTimeImmutable($tsIso))->format('Y-m-d H:i:s') : date('Y-m-d H:i:s');
-				?>
 				<dl class="meta">
-					<dt><?= $e($timestamp_txt) ?>:</dt><dd><?= $e($tsDisp) ?></dd>
+					<dt><?= $e($timestamp_txt) ?>:</dt><dd><?= $e($timestamp) ?></dd>
 
 					<?php if ($errorId !== ''): ?>
 						<dt><strong><?= $e($error_id_txt) ?>:</strong></dt><dd><strong><?= $e($errorId) ?></strong></dd>
@@ -491,10 +488,6 @@ $quaternary_label_txt	= (string)($txt['page_txt']['quaternary_label'] ?? 'Report
 			$file  = (string)($details['file']  ?? '(no file)');
 			$line  = isset($details['line']) ? (string)$details['line'] : '(no line)';
 
-			// ISO timestamp from handler (baseRecord['ts']); fallback to now for display
-			$tsIso = (string)($details['ts'] ?? '');
-			$ts    = $tsIso !== '' ? ((new \DateTimeImmutable($tsIso))->format('Y-m-d H:i:s')) : \date('Y-m-d H:i:s');
-
 			$env   = \defined('CITOMNI_ENVIRONMENT') ? \CITOMNI_ENVIRONMENT : 'unknown';
 			$ua    = $_SERVER['HTTP_USER_AGENT'] ?? 'unknown';
 			$ip    = $_SERVER['REMOTE_ADDR']     ?? 'unknown';
@@ -543,7 +536,7 @@ $quaternary_label_txt	= (string)($txt['page_txt']['quaternary_label'] ?? 'Report
 				'env' => $env,
 				'host'=> $host,
 				'url' => $includeUrl ? $absUrl : '',
-				'ts'  => $ts,
+				'ts'  => $timestamp,
 
 				// Error details
 				'msg'  => $msg,
@@ -563,7 +556,7 @@ $quaternary_label_txt	= (string)($txt['page_txt']['quaternary_label'] ?? 'Report
 				'env'      => $env,
 				'host'     => $host,
 				'url'      => $includeUrl ? $absUrl : '',
-				'ts'       => $ts,
+				'ts'       => $timestamp,
 				'msg'      => $msg,
 				'file'     => $file,
 				'line'     => $line,
@@ -632,7 +625,7 @@ $quaternary_label_txt	= (string)($txt['page_txt']['quaternary_label'] ?? 'Report
 				<small>
 					<span class="brand">CitOmni</span> - low overhead, high performance, ready for anything.
 				</small>
-				<small>&copy; <?php echo date('Y'); ?> CitOmni</small>
+				<small>&copy; <?= $e((string)($data['year'] ?? '')) ?> CitOmni</small>
 			</footer>
 		</main>
 	</div>

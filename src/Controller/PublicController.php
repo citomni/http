@@ -16,6 +16,7 @@ declare(strict_types=1);
 namespace CitOmni\Http\Controller;
 
 use CitOmni\Kernel\Controller\BaseController;
+use CitOmni\Kernel\Support\LocalTime;
 
 
 /**
@@ -79,34 +80,33 @@ class PublicController extends BaseController {
 				],
 			], \JSON_PRETTY_PRINT | \JSON_UNESCAPED_SLASHES);
 
-		$this->app->tplEngine->render($this->routeConfig["template_file"] . "@" . $this->routeConfig["template_layer"], [
-			'noindex' 				=> 0,
-			'canonical' 			=> \CITOMNI_PUBLIC_ROOT_URL,
-			'meta_title'       		=> 'Installed successfully',
-			'meta_description' 		=> 'CitOmni HTTP is installed and running. You are seeing the default welcome page.',
-			'badge_text'       		=> 'READY',
-			'badge_variant'    		=> 'badge--success',
-			'title'            		=> 'Installation complete',
-			'subtitle'         		=> 'CitOmni HTTP is up and running.',
-			'lead_text'        		=> 'Green lights across the board. Wire up your routes and let’s make something fast!',
-			'status_code'      		=> '200',
-			'status_text'      		=> 'OK',
-		    'http_method'           => $_SERVER['REQUEST_METHOD'] ?? 'GET',
-		    'request_path'          => $_SERVER['REQUEST_URI'] ?? '/',
-		    'details_preformatted'  => $details ?? 'Hello, CitOmni. Let’s build something fast.',
-		    'primary_href'          => 'https://github.com/citomni/http#readme',
-		    'primary_target'		=> '_blank',
-		    'primary_label'         => 'Open README',
-		    'secondary_href'        => 'https://github.com/citomni/http/releases',
-		    'secondary_target'		=> '_blank',
-		    'secondary_label'       => 'Changelog',
-		    'tertiary_href'			=> 'https://github.com/citomni/http/issues/new/choose',
-		    'tertiary_target'		=> '_blank',
-		    'tertiary_label'		=> 'Report issue',
-		    'year'                  => date('Y'),
-		    'owner'                 => 'CitOmni.com',
-			
-			
+		$this->app->tplEngine->render($this->routeConfig['template_file'] . '@' . $this->routeConfig['template_layer'], [
+			'noindex'              => 0,
+			'canonical'            => \CITOMNI_PUBLIC_ROOT_URL,
+			'meta_title'           => 'Installed successfully',
+			'meta_description'     => 'CitOmni HTTP is installed and running. You are seeing the default welcome page.',
+			'badge_text'           => 'READY',
+			'badge_variant'        => 'badge--success',
+			'title'                => 'Installation complete',
+			'subtitle'             => 'CitOmni HTTP is up and running.',
+			'lead_text'            => 'Green lights across the board. Wire up your routes and let’s make something fast!',
+			'status_code'          => '200',
+			'status_text'          => 'OK',
+			'http_method'          => $_SERVER['REQUEST_METHOD'] ?? 'GET',
+			'request_path'         => $_SERVER['REQUEST_URI'] ?? '/',
+			'details_preformatted' => $details ?? 'Hello, CitOmni. Let’s build something fast.',
+			'primary_href'         => 'https://github.com/citomni/http#readme',
+			'primary_target'       => '_blank',
+			'primary_label'        => 'Open README',
+			'secondary_href'       => 'https://github.com/citomni/http/releases',
+			'secondary_target'     => '_blank',
+			'secondary_label'      => 'Changelog',
+			'tertiary_href'        => 'https://github.com/citomni/http/issues/new/choose',
+			'tertiary_target'      => '_blank',
+			'tertiary_label'       => 'Report issue',
+			'year'                 => (new LocalTime($this->app))->now()->format('Y'),
+			'owner'                => 'CitOmni.com',
+
 			// User login status (left commented to avoid hard deps)
 			// 'is_loggedin' => is_object($this->user_account) && $this->user_account->isLoggedin(),
 		]);

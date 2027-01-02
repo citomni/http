@@ -23,9 +23,12 @@ use CitOmni\Kernel\Service\BaseService;
  *
  * Gives templates and controllers locale-aware date text, with a locale and a timezone per
  * call, so one page can show several locales. Choosing the pattern for a context belongs to
- * the caller.
+ * the caller, and reading a time that a person typed to LocalTime of citomni/kernel.
  *
  * Rules:
+ * - Read a stored moment in UTC, and show it in the app's timezone. Never take PHP's timezone for
+ *   either.
+ * - Never convert what is no moment, such as a date.
  * - Never change process-wide state: No setlocale(), Locale::setDefault() or
  *   date_default_timezone_set(). Pass the locale and timezone to each formatter.
  * - Build formatters only in format(), so every formatter is cached by locale, timezone
@@ -34,16 +37,16 @@ use CitOmni\Kernel\Service\BaseService;
  * - Do no I/O of its own: No files, logs or other services.
  */
 class Datetime extends BaseService {
-	
+
 	/** ICU locale, in underscore form, for calls that give none. */
 	private string $defaultLocale = 'en_US';
-	
-	/** Timezone identifier for a moment given without a timezone. */
-	private string $defaultTz = 'UTC';
-	
-	/** The timezone of $defaultTz. */
-	private \DateTimeZone $defaultTzObj;
-	
+
+	/** Timezone to show a moment in when neither the call nor the moment names one. */
+	private \DateTimeZone $defaultTz;
+
+	/** Timezone to read a stored moment in, and to show a date or a local time in without converting it. */
+	private \DateTimeZone $utc;
+
 	/** @var array<string,\IntlDateFormatter> Formatters by "locale|timezone|pattern". */
 	private array $cache = [];
 
@@ -55,6 +58,7 @@ class Datetime extends BaseService {
 	 * - The icu_locale option wins over cfg locale.icu_locale, then en_US. Hyphens become
 	 *   underscores.
 	 * - The timezone option wins over cfg locale.timezone, then UTC.
+	 * - An empty option or cfg value counts as missing.
 	 *
 	 * @return void
 	 * @throws \RuntimeException  When ext-intl is not loaded.
@@ -66,73 +70,103 @@ class Datetime extends BaseService {
 			throw new \RuntimeException('PHP intl extension is required for Datetime service.');
 		}
 
-		$cfgLocale = '';
-		$cfgTz = '';
-		try {
-			$cfg = $this->app->cfg->locale ?? (object)[];
-			$cfgLocale = (string)($cfg->icu_locale ?? '');
-			$cfgTz     = (string)($cfg->timezone   ?? '');
-		} catch (\Throwable) {
-			$cfgLocale = '';
-			$cfgTz     = '';
-		}
-
 		$opt = $this->options;
 		$this->options = [];
 
-		$optLocale = (string)($opt['icu_locale'] ?? '');
-		$optTz     = (string)($opt['timezone']   ?? '');
+		$locale   = (string)($opt['icu_locale'] ?? '') ?: (string)($this->app->cfg->locale->icu_locale ?? '');
+		$timezone = (string)($opt['timezone'] ?? '') ?: (string)($this->app->cfg->locale->timezone ?? '');
 
-		$this->defaultLocale = $this->normalizeIcuLocale(
-			$optLocale !== '' ? $optLocale : ($cfgLocale !== '' ? $cfgLocale : 'en_US')
-		);
-		
-		$this->defaultTz = $optTz !== '' ? $optTz : ($cfgTz !== '' ? $cfgTz : 'UTC');
-		$this->defaultTzObj = new \DateTimeZone($this->defaultTz); // Also rejects an invalid identifier here, not at the first call.
-
+		$this->defaultLocale = $this->normalizeIcuLocale($locale);
+		$this->defaultTz     = new \DateTimeZone($timezone ?: 'UTC');
+		$this->utc           = new \DateTimeZone('UTC');
 	}
 
 
 	/**
-	 * Format a moment as localized text with an ICU pattern.
+	 * Format a moment or a date as localized text with an ICU pattern.
 	 *
 	 * Behavior:
-	 * - Shows the moment in $tzName when given; otherwise in the timezone that $when carries.
-	 *     - Null, an int and a string without a timezone carry the default timezone.
+	 * - A string with a date and a time of day, but no timezone, is a moment in UTC, as a datetime
+	 *   column returns it.
+	 * - A string with a date alone is no moment. It is shown as it is, at midnight, in every
+	 *   timezone: also where the day, or its midnight, was skipped.
+	 * - Any other string without a timezone, such as 'tomorrow 08:00', is read in the default
+	 *   timezone.
+	 * - $tzName decides where a moment is shown, never how $when is read. Without it, an object, and
+	 *   a string that names a timezone or an offset, is shown in its own, and everything else in the
+	 *   default timezone.
 	 * - Uses $locale when given; otherwise the default locale.
 	 *
 	 * Notes:
+	 * - An object that was made without a timezone has that of PHP. Give the stored string instead,
+	 *   or an object from LocalTime of citomni/kernel.
+	 * - A timezone in the pattern, such as z, gives UTC for a date alone, which says nothing about it.
 	 * - A locale that ICU cannot load makes ext-intl throw instead of returning ''.
 	 *
 	 * Typical usage:
-	 *   $label = $this->app->datetime->format(1766531400, 'd. MMMM yyyy HH:mm', 'Europe/Copenhagen', 'da_DK');
+	 *   $label = $this->app->datetime->format($article['published_at'], 'd. MMMM yyyy HH:mm');
 	 *
 	 * @param  null|string|int|\DateTimeInterface  $when  Null or '' for now; a string any DateTimeImmutable accepts; an int as a Unix timestamp in seconds.
 	 * @param  string  $pattern  ICU date pattern, such as 'EEEE d. MMMM yyyy'.
-	 * @param  string|null  $tzName  Timezone identifier; null or '' for the timezone of $when.
+	 * @param  string|null  $tzName  Timezone identifier to show a moment in; null or '' for none.
 	 * @param  string|null  $locale  ICU locale with hyphens or underscores; null for the default locale.
 	 * @return string  The text; '' when ICU cannot format with the pattern.
 	 * @throws \DateMalformedStringException  When $when is a string that cannot be parsed.
 	 * @throws \DateInvalidTimeZoneException  When $tzName is not a valid timezone.
 	 * @throws \IntlException  When $pattern is not valid UTF-8, or the timezone to format in is one that ICU does not know, such as an offset like +02:00.
+	 * @see \CitOmni\Http\Service\Datetime::formatLocal()  For the value of a _local column, which is no moment.
 	 */
 	public function format(null|string|int|\DateTimeInterface $when, string $pattern, ?string $tzName = null, ?string $locale = null): string {
-		$dt  = $this->normalizeWhen($when);
-		$tz  = $this->resolveTz($dt, $tzName);
+		$dt  = $this->normalizeWhen($when, $tzName !== null && $tzName !== '' ? new \DateTimeZone($tzName) : null);
 		$loc = $this->normalizeIcuLocale($locale ?? $this->defaultLocale);
+		$tz  = $dt->getTimezone()->getName();
 
-		$key = $loc . '|' . $tz->getName() . '|' . $pattern;
+		$key = $loc . '|' . $tz . '|' . $pattern;
 		$fmt = $this->cache[$key] ??= new \IntlDateFormatter(
 			$loc,
 			\IntlDateFormatter::NONE,
 			\IntlDateFormatter::NONE,
-			$tz->getName(),
+			$tz,
 			\IntlDateFormatter::GREGORIAN,
 			$pattern
 		);
 
 		$out = $fmt->format($dt);
 		return \is_string($out) ? $out : '';
+	}
+
+
+	/**
+	 * Format a local time as it was typed, as localized text with an ICU pattern.
+	 *
+	 * For the value of a _local column, such as when a concert begins. It is what a clock on the
+	 * wall shows and no moment, so it has no timezone and is never converted.
+	 *
+	 * Behavior:
+	 * - Shows the date and the time of day of $local unchanged, also a time that the clocks of the
+	 *   app's timezone skip.
+	 * - Uses $locale when given; otherwise the default locale.
+	 *
+	 * Notes:
+	 * - A timezone in the pattern, such as z, gives UTC, which says nothing about the value.
+	 *
+	 * Typical usage:
+	 *   $label = $this->app->datetime->formatLocal($concert['start_local'], 'EEEE d. MMMM HH:mm');
+	 *
+	 * @param  string  $local  Date and time without a timezone, as a _local column returns it.
+	 * @param  string  $pattern  ICU date pattern, such as 'EEEE d. MMMM yyyy'.
+	 * @param  string|null  $locale  ICU locale with hyphens or underscores; null for the default locale.
+	 * @return string  The text; '' when ICU cannot format with the pattern.
+	 * @throws \DateMalformedStringException  When $local is '' or cannot be parsed.
+	 * @throws \IntlException  When $pattern is not valid UTF-8.
+	 */
+	public function formatLocal(string $local, string $pattern, ?string $locale = null): string {
+		// DateTimeImmutable takes '' for now, which no column holds.
+		if ($local === '') {
+			throw new \DateMalformedStringException('A local time must not be empty.');
+		}
+
+		return $this->format(new \DateTimeImmutable($local, $this->utc), $pattern, null, $locale);
 	}
 
 
@@ -186,7 +220,7 @@ class Datetime extends BaseService {
 			default  => 'LLLL',
 		};
 
-		$dt = (new \DateTimeImmutable('2000-01-15 12:00:00', $this->defaultTzObj))->setDate(2000, $month, 15);
+		$dt = (new \DateTimeImmutable('2000-01-15 12:00:00', $this->defaultTz))->setDate(2000, $month, 15);
 
 		$out = $this->format($dt, $pattern, null, $locale);
 
@@ -225,7 +259,7 @@ class Datetime extends BaseService {
 		};
 
 		// 2000-01-03 was a Monday.
-		$base = new \DateTimeImmutable('2000-01-03 12:00:00', $this->defaultTzObj);
+		$base = new \DateTimeImmutable('2000-01-03 12:00:00', $this->defaultTz);
 		$dt   = $base->modify('+' . ($isoWeekday - 1) . ' days');
 
 		$out = $this->format($dt, $pattern, null, $locale);
@@ -243,54 +277,50 @@ class Datetime extends BaseService {
 
 
 	/**
-	 * Convert a moment given in any accepted form to a DateTimeImmutable.
+	 * Convert what format() takes to an object in the timezone to show it in.
 	 *
 	 * Behavior:
-	 * - Null or '': Now, in the default timezone.
-	 * - Int: The Unix timestamp in seconds, in the default timezone.
-	 * - String: Parsed by DateTimeImmutable, in the default timezone unless the string names
-	 *   a timezone or an offset.
-	 * - \DateTimeInterface: The same moment and timezone, as an immutable object.
+	 * - A string with a date alone: That date at midnight in UTC, whatever $tz is.
+	 * - A string with a date and a time of day, but no timezone: Read in UTC, and returned in $tz or
+	 *   the default timezone.
+	 * - An object, and a string that names a timezone or an offset: In $tz or its own.
+	 * - An int, which is a Unix timestamp in seconds, and null and '', which are now: In $tz or the
+	 *   default timezone.
+	 * - Any other string: Read in the default timezone, and returned in $tz or there.
 	 *
 	 * @param  null|string|int|\DateTimeInterface  $when
+	 * @param  \DateTimeZone|null  $tz  Timezone to show a moment in; null when the call names none.
 	 * @return \DateTimeImmutable
 	 * @throws \DateMalformedStringException  When $when is a string that cannot be parsed.
 	 */
-	private function normalizeWhen(null|string|int|\DateTimeInterface $when): \DateTimeImmutable {
-		if ($when instanceof \DateTimeImmutable) {
-			return $when;
-		}
-		if ($when instanceof \DateTimeInterface) {
-			return \DateTimeImmutable::createFromInterface($when);
-		}
-		if (\is_int($when)) {
-			return (new \DateTimeImmutable('@' . $when))->setTimezone($this->defaultTzObj);
-		}
+	private function normalizeWhen(null|string|int|\DateTimeInterface $when, ?\DateTimeZone $tz): \DateTimeImmutable {
 		if (\is_string($when) && $when !== '') {
-			$dt = new \DateTimeImmutable($when, $this->defaultTzObj);
-			return $dt;
-		}
-		return new \DateTimeImmutable('now', $this->defaultTzObj);
-	}
+			// date_parse() reads a string as DateTimeImmutable does, and gives false for what it lacks.
+			$parts = \date_parse($when);
 
+			if ($parts['year'] !== false && !$parts['is_localtime']) {
+				// The name of a weekday makes the hour 0 too, as in Thursday, 24 December 2026. Only a time
+				// that the string has itself is in conflict with a second one.
+				$isDate = $parts['hour'] === false || ($parts['hour'] === 0 && \date_parse($when . ' 00:00')['error_count'] === 0);
 
-	/**
-	 * Choose the timezone to format in.
-	 *
-	 * @param  \DateTimeInterface  $dt
-	 * @param  string|null  $tzName  Timezone identifier; null or '' for the timezone of $dt.
-	 * @return \DateTimeZone  $tzName when given; otherwise the timezone of $dt, or the default timezone when $dt has none.
-	 * @throws \DateInvalidTimeZoneException  When $tzName is not a valid timezone.
-	 */
-	private function resolveTz(\DateTimeInterface $dt, ?string $tzName): \DateTimeZone {
-		if ($tzName !== null && $tzName !== '') {
-			return new \DateTimeZone($tzName);
+				// A date stays in UTC, which skips neither a day nor a midnight. Other timezones do both,
+				// and PHP then moves the date on: In Pacific/Apia, 30 December 2011 becomes the 31st.
+				$dt = new \DateTimeImmutable($when, $this->utc);
+				return $isDate ? $dt : $dt->setTimezone($tz ?? $this->defaultTz);
+			}
+
+			$dt = new \DateTimeImmutable($when, $this->defaultTz);
+		} elseif ($when instanceof \DateTimeImmutable) {
+			$dt = $when;
+		} elseif ($when instanceof \DateTimeInterface) {
+			$dt = \DateTimeImmutable::createFromInterface($when);
+		} elseif (\is_int($when)) {
+			$dt = (new \DateTimeImmutable('@' . $when))->setTimezone($this->defaultTz);
+		} else {
+			$dt = new \DateTimeImmutable('now', $this->defaultTz);
 		}
-		$tz = $dt->getTimezone();
-		if ($tz instanceof \DateTimeZone) {
-			return $tz;
-		}
-		return new \DateTimeZone($this->defaultTz);
+
+		return $tz === null ? $dt : $dt->setTimezone($tz);
 	}
 
 

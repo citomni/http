@@ -39,7 +39,7 @@ In a typical request it:
 
 1. Starts a response buffer.
 2. Builds the HTTP-mode `App` from configuration, provider registrations, and optional compiled maps.
-3. Installs the HTTP error handler and applies runtime locale, charset, and timezone policy.
+3. Installs the HTTP error handler, runs PHP in UTC, and applies the app's locale and charset.
 4. Resolves the application's public URL and configured trusted proxies.
 5. Rejects POST requests whose declared body length exceeds PHP's `post_max_size`.
 6. Enforces the optional global Fetch Metadata policy.
@@ -133,8 +133,7 @@ Optional integrations used where registered:
 
 ## Requirements
 
-- PHP **8.5+**.
-- Composer with `citomni/kernel` **^1.0.2.8** (required by `composer.json`).
+- PHP and `citomni/kernel`, in the versions that `composer.json` requires.
 - PHP `ext-intl` in HTTP mode; `Kernel::boot()` checks this explicitly.
 - A writable application `var/` area for the state, cache, log, or nonce features actually used.
 - A web server/front controller configured to forward application requests to `public/index.php`.
@@ -325,7 +324,7 @@ Kernel::run()
     resolve app/config/public directories
     create App in HTTP mode
     install ErrorHandler
-    configure runtime timezone, charset and locale
+    set PHP to UTC, and configure charset and locale
     require ext-intl
     resolve public root URL
     configure Request trusted proxies
@@ -844,7 +843,9 @@ Available helper closures include:
 | Helper | Purpose |
 |---|---|
 | `$txt()` | Localized text; requires infrastructure `txt` |
-| `$dt()`, `$dtNow()`, `$dtMonth()`, `$dtWeekday()` | Localized date/time functions |
+| `$dt()` | A stored moment in the app's local time, and a date as it is; see [Localized date and time](#localized-date-and-time) |
+| `$dtLocal()` | The value of a `_local` column, as it was typed |
+| `$dtNow()`, `$dtMonth()`, `$dtWeekday()` | The current local time, and the names of months and weekdays |
 | `$url()` | App-local URL construction |
 | `$asset()` | Public asset URL and optional version query |
 | `$hasService()`, `$hasPackage()` | Registered capability checks |
@@ -1535,7 +1536,7 @@ A `false` claim result means replay, invalid input, or a storage failure; do **n
 
 `$this->app->maintenance` controls a file-backed maintenance flag. `Kernel::run()` calls `guard()` **before routing**, so ordinary requests receive a controlled **HTTP 503** response when maintenance is active, unless the client IP is allowlisted.
 
-The guard sends a `Retry-After` header, no-cache/no-index directives, and a minimal maintenance page. It renders the configured plain-PHP maintenance template if readable, otherwise a built-in fallback.
+The guard sends a `Retry-After` header, no-cache/no-index directives, and a minimal maintenance page. It renders the configured plain-PHP maintenance template if readable, otherwise a built-in fallback. The template gets `$resume_at`, the time when the `Retry-After` has passed, and `$year`, both in the app's local time.
 
 ### Reading and changing state
 
@@ -1589,7 +1590,7 @@ When `enable()` or `disable()` replaces an existing flag file, it first copies t
 maintenance.php.20261010_143000_123456_0a1b2c3d4e5f.bak
 ```
 
-Date and time are in the app's timezone, the six-digit microseconds come from the same clock reading, and the 12 hex digits are a random nonce that keeps concurrent writes apart. After each backup, all but the `keep` newest backups are deleted.
+Date and time are in UTC, the six-digit microseconds come from the same clock reading, and the 12 hex digits are a random nonce that keeps concurrent writes apart. After each backup, all but the `keep` newest backups are deleted.
 
 - `enabled => false`, or a `keep` of 0 or less, writes no backup. Existing backups are left in place.
 - `dir` must be a non-empty string and is used as configured. A trailing separator is fine, and a filesystem root stays a root.
@@ -1630,7 +1631,7 @@ http_router_5xx.jsonl
 http_request.jsonl
 ```
 
-A request identifier is available through the `X-Request-Id` response header and associated diagnostic records. The handler limits exception traces and sanitizes sensitive context so ordinary error messages do not expose full secret-bearing request data.
+The time in a record, `ts`, is in UTC. A request identifier is available through the `X-Request-Id` response header and associated diagnostic records. The handler limits exception traces and sanitizes sensitive context so ordinary error messages do not expose full secret-bearing request data.
 
 An exception record carries the class, code, message and throw site, the bounded trace, and up to five previous exceptions, direct cause first, each with class, code, message, file and line. The exception code is only logged; the response status comes from `error_handler.status_defaults.exception`.
 
@@ -1647,7 +1648,7 @@ Uncaught exceptions, shutdown fatals, and explicit terminal HTTP errors still ge
 
 `error_handler.log.trace_args` defaults to `false`: a logged exception trace shows each argument's type, such as `string(15)`, never its value, because arguments can carry passwords and tokens. The dev scaffold sets it to `true`. A parameter marked `#[\SensitiveParameter]` shows no value either way.
 
-The normal error templates are **plain PHP templates** receiving a `$data` array (including status, error ID, request ID, and optional details). They are not `TemplateEngine` layer references. If the configured template cannot be loaded, the handler attempts the failsafe template and then a minimal inline page. After an out-of-memory fatal, the handler renders the inline page directly.
+The normal error templates are **plain PHP templates** receiving a `$data` array (including status, error ID, request ID, the app's local time as `timestamp`, and optional details). They are not `TemplateEngine` layer references. If the configured template cannot be loaded, the handler attempts the failsafe template and then a minimal inline page. After an out-of-memory fatal, the handler renders the inline page directly.
 
 Example safe production defaults:
 
@@ -1682,9 +1683,9 @@ Avoid putting sensitive identifiers, webhook secrets, raw session content, or un
 | Method and path | Behavior |
 |---|---|
 | `GET /_system/ping` | Minimal plain-text liveness signal |
-| `GET /_system/health` | Lightweight health response |
+| `GET /_system/health` | Lightweight health response, with the timezone of PHP as `timezone` and that of the app as `timezone_local` |
 | `GET /_system/version` | Runtime/package version information |
-| `GET /_system/time` | Server/runtime time information |
+| `GET /_system/time` | The current time in UTC and in the app's timezone, and the same two timezones |
 | `GET /_system/clientip` | Request-resolved client IP as JSON |
 | `GET /_system/request-echo` | Controlled request diagnostics |
 
@@ -1724,20 +1725,49 @@ The HTTP package includes focused supporting capabilities. They remain transport
 
 ### Localized date and time
 
-`$this->app->datetime` uses ICU (`ext-intl`) patterns and the app's configured locale/timezone:
+`$this->app->datetime` formats dates and times as localized text with ICU patterns (`ext-intl`). A `datetime` column holds a moment in UTC, and people read times in the zone of cfg `locale.timezone`, so the service reads in the one and shows in the other. [Time](https://github.com/citomni/kernel#time) in citomni/kernel describes the rule. In an app with the timezone `Europe/Copenhagen` and the locale `da_DK`:
 
 ```php
-$dt = $this->app->datetime;
+$datetime = $this->app->datetime;
 
-$created = $dt->format('2026-10-10 11:30:00', 'dd-MM-yyyy HH:mm');
-$today = $dt->now('EEEE d. MMMM yyyy');
-$month = $dt->month(10, 'full');
-$day = $dt->weekday(1, 'short');
+$datetime->format('2026-10-10 11:30:00', 'dd-MM-yyyy HH:mm');    // 10-10-2026 13:30
+$datetime->format('2026-10-10', 'EEEE d. MMMM yyyy');            // lørdag 10. oktober 2026
+$datetime->formatLocal('2026-10-10 20:00:00', 'd. MMMM HH:mm');  // 10. oktober 20:00
+$datetime->now('HH:mm');                                         // The current local time
+$datetime->month(10, 'full');                                    // oktober
+$datetime->weekday(1, 'short');                                  // man.
 ```
 
-`format()` accepts a date/time string, Unix timestamp, `DateTimeInterface`, or `null` for now. An optional timezone or locale overrides the app's default for one call. `month()` takes 1-12; `weekday()` takes ISO weekday 1-7. Month and weekday output forms include `full`, `short`, and `narrow`.
+The value decides how `format()` reads it, and where it shows it:
 
-The service caches relevant Intl formatters within the service instance. It returns an empty string for some non-formatable inputs rather than inventing a date. It does not persist values or dictate database timezone storage.
+| Value | Read | Shown |
+|---|---|---|
+| A string with a date and a time of day, as a `datetime` column returns it | In UTC | In the app's timezone |
+| A string with a date alone, as a `date` column returns it | As it is | As it is, in every timezone |
+| Any other string without a timezone, such as `tomorrow 08:00` | In the app's timezone | In the app's timezone |
+| A string that names its timezone, or a `DateTimeInterface` | In its own timezone | In its own timezone |
+| A Unix timestamp, or `null` for now | | In the app's timezone |
+
+The third argument names the timezone to show a moment in, and never changes how the value is read. The fourth names a locale. When the clocks go back, an hour comes twice, and each of the two moments is shown with the same local time; the pattern `xxx` adds the offset that tells them apart.
+
+A date is no moment, so no timezone applies to it, not even one in which that day was skipped. The pattern `xxx` says nothing about a date.
+
+`formatLocal()` is for a `_local` column, which holds a local time as it was typed, such as when a concert begins. It shows the value unchanged. An empty text throws `\DateMalformedStringException`.
+
+A template uses the same two through `$dt()` and `$dtLocal()`:
+
+```html
+<p>Published {{ $dt($article['published_at'], 'd. MMMM yyyy HH:mm') }}</p>
+<p>The concert begins {{ $dtLocal($concert['start_local'], 'd. MMMM yyyy HH:mm') }}</p>
+```
+
+Give `format()` and `$dt()` the stored string. `new \DateTimeImmutable($article['published_at'])` has the timezone of PHP, so the object would be shown in UTC.
+
+What a person types in a form is not for this service: `LocalTime` in citomni/kernel reads it as the moment it means, gives a form field its value, and says which day it is.
+
+`month()` takes 1-12, and `weekday()` ISO weekday 1-7. Their forms are `full`, `short`, and `narrow`.
+
+The service caches Intl formatters within the service instance. It returns an empty string when ICU cannot format with the pattern.
 
 ### Layered SVG icons
 
@@ -1922,6 +1952,7 @@ These are the first checks when an HTTP deployment behaves differently from its 
 | Login loses session or cookie | Check shared `cookie` attributes, `session.cookie_*` overrides, `SameSite=None`/Secure consistency, host/domain/path, session storage, and required ID rotation |
 | Captcha image is missing | Register the configured `security.captcha.image_path` route and ensure `captchaImage` from `citomni/image` is available |
 | Webhook fails authentication | Check `webhooks.enabled`, the private secret file, its lowercase-hex text key, exact method/path/query/body signature, Unix timestamp, allowed IPs, and writable `nonce.dir` |
+| A time on a page is hours off | Times are stored in UTC, and only `$dt()` converts: Check that the template gives it the stored string, not an object without a timezone, that a `_local` column goes through `$dtLocal()`, and that no code shows a time with `\date()`. `/_system/time` tells the timezone of the app |
 | Template does not update | Check `view.template_layers`, compiled template artifacts beneath `var/cache`, template dependency freshness, and whether cache warm reuse is enabled |
 | Endpoint unexpectedly exposes diagnostics | Audit `/_system/` routes, `?_perf`, `?_viewvars`, and dev-only `?raw=1` AppInfo output; restrict the deployment rather than assuming all system routes are protected |
 | `Unknown cfg key` after an update | Rebuild the compiled maps (`php bin/citomni cache:warm` or the signed `/_system/reset-cache`); `var/cache/cfg.http.php` from before the update lacks keys that the new baseline adds |
@@ -1933,9 +1964,7 @@ The HTTP error-handler logs and `X-Request-Id` make it easier to correlate a fai
 
 ## Testing
 
-The checked-in tests are run through a standalone PHP runner; this package's current `composer.json` does **not** declare a `composer test` script.
-
-From the repository root:
+The checked-in tests are run through a standalone PHP runner. From the repository root:
 
 ```bash
 php tests/run.php
@@ -1949,6 +1978,7 @@ The runner invokes the component test suites under `tests/`, including:
 tests/captcha/run.php
 tests/cookie/run.php
 tests/csrf/run.php
+tests/datetime/run.php
 tests/error-handler/run.php
 tests/fetch-metadata/run.php
 tests/maintenance/run.php
@@ -1963,6 +1993,7 @@ tests/response/run.php
 tests/router/run.php
 tests/session/run.php
 tests/template-engine/run.php
+tests/timezone/run.php
 tests/url/run.php
 tests/webhooks-auth/run.php
 ```

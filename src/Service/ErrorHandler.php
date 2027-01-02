@@ -16,6 +16,7 @@ declare(strict_types=1);
 namespace CitOmni\Http\Service;
 
 use CitOmni\Kernel\Service\BaseService;
+use CitOmni\Kernel\Support\LocalTime;
 
 /**
  * ErrorHandler: HTTP service that logs and renders uncaught exceptions, PHP errors, fatal errors and terminal HTTP errors.
@@ -770,7 +771,9 @@ class ErrorHandler extends BaseService {
 	 * - Tries the primary template, then the failsafe template; a missing file, or a template
 	 *   that throws, is skipped. With $builtInOnly, neither is tried and the locale is not read.
 	 * - A template gets $data with keys language, status, status_text, error_id, title, message,
-	 *   details, request_id and year; details is null without developer detail.
+	 *   details, request_id, timestamp and year; details is null without developer detail.
+	 *     - timestamp is the current local time of the app with the name of its timezone, such as
+	 *       2026-12-24 08:00:00 CET; in UTC when cfg locale.timezone cannot be used.
 	 * - The built-in page escapes title and message, and shows details as escaped JSON with
 	 *   developer detail.
 	 * - Sends no headers.
@@ -801,6 +804,13 @@ class ErrorHandler extends BaseService {
 				$language = '';
 			}
 
+			// For the same reason: A timezone that stopped the boot must not stop its error page.
+			try {
+				$now = (new LocalTime($this->app))->now();
+			} catch (\Throwable) {
+				$now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+			}
+
 			// Template data. The values are raw; a template escapes what it prints.
 			$data = [
 				'language'   => $language,  // Exposed for templates that localize copy
@@ -811,7 +821,8 @@ class ErrorHandler extends BaseService {
 				'message'    => $message,
 				'details'    => $this->devDetail ? ($payload['details'] ?? null) : null,  // Only show details in dev
 				'request_id' => $this->requestId,
-				'year'       => \date('Y'),
+				'timestamp'  => $now->format('Y-m-d H:i:s T'),
+				'year'       => $now->format('Y'),
 			];
 
 			// Try the primary template first; if it throws or returns null, fall through
@@ -1264,7 +1275,7 @@ HTML;
 	 * Behavior:
 	 * - The request fields other than request_id come from $_SERVER as sent, or are empty when
 	 *   missing. The query string is cut from the URI, so it cannot leak secrets into the log.
-	 * - ts is ISO 8601 in PHP's default timezone.
+	 * - ts is ISO 8601 in UTC.
 	 *
 	 * @param  string  $type     Event type: exception, shutdown, php_error or http_error.
 	 * @param  string  $errorId  Error id of the event.
@@ -1273,7 +1284,7 @@ HTML;
 	 */
 	private function baseRecord(string $type, string $errorId, int $status): array {
 		return [
-			'ts'       => \date('c'),  // ISO 8601 with timezone offset
+			'ts'       => \gmdate('c'),  // Not date(): An error during boot can come before PHP is in UTC
 			'error_id' => $errorId,  // Stable id shown to client and used in logs
 			'type'     => $type,
 			'status'   => $status,
@@ -1320,8 +1331,8 @@ HTML;
 	/**
 	 * Return the sanitized inbound X-Request-Id, or a new id when nothing survives sanitizing.
 	 *
-	 * @return string  Inbound id, or a new id formatted YYYYMMDDHHMMSS-XXXX-xxxxxxxx with
-	 *                 uppercase and lowercase hex digits.
+	 * @return string  Inbound id, or a new id formatted YYYYMMDDHHMMSS-XXXX-xxxxxxxx, with the time
+	 *                 in UTC, and uppercase and lowercase hex digits.
 	 * @see \CitOmni\Http\Service\ErrorHandler::sanitizeId()  What survives sanitizing.
 	 */
 	private function detectRequestId(): string {
@@ -1336,7 +1347,7 @@ HTML;
 		
 		// Very cheap, unique-enough id: time + random
 		// Example: 20251001123045-7A2F-6f4d91c8
-		return \date('YmdHis') . '-' . \strtoupper($this->randomHex(2)) . '-' . \substr($this->randomHex(5), 0, 8);
+		return \gmdate('YmdHis') . '-' . \strtoupper($this->randomHex(2)) . '-' . \substr($this->randomHex(5), 0, 8);
 	}
 
 

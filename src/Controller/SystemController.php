@@ -17,6 +17,7 @@ namespace CitOmni\Http\Controller;
 
 use CitOmni\Kernel\Controller\BaseController;
 use CitOmni\Kernel\Support\AppInfo;
+use CitOmni\Kernel\Support\LocalTime;
 
 /**
  * SystemController: HTTP adapter for operations and diagnostics endpoints.
@@ -186,7 +187,7 @@ class SystemController extends BaseController {
 			'tertiary_href'    => 'https://github.com/citomni/http/issues/new/choose',
 			'tertiary_target'  => '_blank',
 			'tertiary_label'   => 'Report issue',
-			'year'             => \date('Y'),
+			'year'             => (new LocalTime($this->app))->now()->format('Y'),
 			'owner'            => 'CitOmni.com',
 			'appInfo'          => $snapshot,
 		]);
@@ -233,19 +234,23 @@ class SystemController extends BaseController {
 	 * Behavior:
 	 * - 200 with php_version, php_sapi, environment, opcache_enabled, opcache
 	 *   (validate_timestamps, revalidate_freq, file_update_protection, revalidate_path, use_cwd,
-	 *   reset_available, invalidate_available), realpath_cache_ttl, server_time_utc and timezone.
+	 *   reset_available, invalidate_available), realpath_cache_ttl, server_time_utc, timezone and
+	 *   timezone_local.
 	 *     - environment is CITOMNI_ENVIRONMENT, or "unknown" when it is not defined.
 	 *     - opcache_enabled is true only when opcache.enable is on and opcache_get_status() exists.
-	 *     - server_time_utc is ISO 8601; timezone is PHP's default timezone.
-	 * - Reads only the PHP process: No database, network or filesystem access.
+	 *     - server_time_utc is ISO 8601; timezone is that of PHP, and timezone_local that of the
+	 *       app's local time.
+	 * - Reads only the PHP process and the cfg of the app: No database, network or filesystem
+	 *   access.
 	 *
 	 * @return void
+	 * @throws \DateInvalidTimeZoneException  When cfg locale.timezone is not a valid timezone.
 	 */
 	public function health(): void {
 		$this->app->response->noCache();
 
 		$env = \defined('CITOMNI_ENVIRONMENT') ? (string)\CITOMNI_ENVIRONMENT : 'unknown';
-		$tz  = \date_default_timezone_get() ?: 'UTC';
+		$now = (new LocalTime($this->app))->now();
 
 		$iniEnabled = (string)\ini_get('opcache.enable') !== '' ? (bool)\ini_get('opcache.enable') : false;
 		$opcacheEnabled = \function_exists('opcache_get_status') && $iniEnabled;
@@ -265,8 +270,9 @@ class SystemController extends BaseController {
 				'invalidate_available' => \function_exists('opcache_invalidate'),
 			],
 			'realpath_cache_ttl' => (int)\ini_get('realpath_cache_ttl'),
-			'server_time_utc' => \gmdate('c'),
-			'timezone' => $tz,
+			'server_time_utc' => \gmdate('c', $now->getTimestamp()),
+			'timezone' => \date_default_timezone_get(),
+			'timezone_local' => $now->getTimezone()->getName(),
 		], 200);
 	}
 
@@ -300,17 +306,22 @@ class SystemController extends BaseController {
 	 * a webhook request with a timestamp.
 	 *
 	 * Behavior:
-	 * - 200 with time_utc and time_local in ISO 8601, and timezone, PHP's default timezone.
+	 * - 200 with time_utc and time_local, the same moment in ISO 8601, timezone, that of PHP, and
+	 *   timezone_local, that of the app's local time.
 	 *
 	 * @return void
+	 * @throws \DateInvalidTimeZoneException  When cfg locale.timezone is not a valid timezone.
 	 */
 	public function time(): void {
 		$this->app->response->noCache();
 
+		$now = (new LocalTime($this->app))->now();
+
 		$this->app->response->jsonStatus([
-			'time_utc'   => \gmdate('c'),
-			'time_local' => \date('c'),
-			'timezone'   => \date_default_timezone_get() ?: 'UTC',
+			'time_utc'       => \gmdate('c', $now->getTimestamp()),
+			'time_local'     => $now->format('c'),
+			'timezone'       => \date_default_timezone_get(),
+			'timezone_local' => $now->getTimezone()->getName(),
 		], 200);
 	}
 

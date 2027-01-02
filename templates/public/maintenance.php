@@ -24,6 +24,7 @@ declare(strict_types=1);
  * Accepted (optional) variables (from Maintenance service):
  * - string|null $reason        Human-readable reason for maintenance.
  * - string|null $resume_at     ETA text for when the site is expected back (free form).
+ * - string|null $year          Year of the copyright line.
  * - int|string|null $retry_after Retry-After seconds; shown as seconds (int cast).
  * - string|null $contact_email Mailto link if present.
  *
@@ -34,6 +35,7 @@ declare(strict_types=1);
 
 /** @var string|null $reason */
 /** @var string|null $resume_at */
+/** @var string|null $year */
 /** @var int|string|null $retry_after */
 /** @var string|null $contact_email */
 
@@ -42,6 +44,7 @@ $e = static fn(?string $s): string => htmlspecialchars((string)$s, ENT_QUOTES | 
 // Inputs (tolerant defaults)
 $reason      = isset($reason) ? (string)$reason : '';
 $resumeAt    = isset($resume_at) ? (string)$resume_at : '';
+$year        = isset($year) ? (string)$year : '';
 $retryAfter  = isset($retry_after) && $retry_after !== '' ? (int)$retry_after : null;
 $contactMail = isset($contact_email) ? (string)$contact_email : '';
 
@@ -313,7 +316,7 @@ if ($retryAfter !== null) {
 
 			<footer class="footer">
 				<small><span class="brand">CitOmni</span> - low overhead, high performance, ready for anything.</small>
-				<small>&copy; <?= date('Y') ?> CitOmni</small>
+				<small>&copy; <?= $e($year) ?> CitOmni</small>
 			</footer>
 		</main>
 	</div>

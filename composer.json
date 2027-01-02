@@ -18,10 +18,13 @@
 	"require": {
 		"php": "^8.5",
 		"ext-intl": "*",
-		"citomni/kernel": "^1.0.2.8"
+		"citomni/kernel": "^1.0.3.3"
 	},
 	"require-dev": {
 		"citomni/testing": "^1.0@dev"
+	},
+	"scripts": {
+		"test": "@php tests/run.php"
 	},
 	"autoload": {
 		"psr-4": {

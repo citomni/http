@@ -455,7 +455,7 @@ TPL;
 	});
 	test('Existing helper names and URL output preserved', function () use ($layers) {
 		$e = engine(app: new App($layers)); $globals = callPrivate($e, 'buildGlobals');
-		$keys = ['app_name','base_url','public_root_url','language','charset','marketing_scripts','csrf_protection','honeypot_protection','form_action_switching','captcha_protection','env','txt','dt','dtNow','dtMonth','dtWeekday','url','asset','hasService','hasPackage','csrfField','captchaField','captchaUrl','currentPath','icon','hasIcon','auth','role'];
+		$keys = ['app_name','base_url','public_root_url','language','charset','marketing_scripts','csrf_protection','honeypot_protection','form_action_switching','captcha_protection','env','txt','dt','dtLocal','dtNow','dtMonth','dtWeekday','url','asset','hasService','hasPackage','csrfField','captchaField','captchaUrl','currentPath','icon','hasIcon','auth','role'];
 		same($keys, array_keys($globals)); same('https://example.test/base/search?q=a+b', $globals['url']('/search', ['q'=>'a b']));
 		same('https://example.test/base/assets/a.css?v=v1', $globals['asset']('/assets/a.css'));
 		same('https://example.test/base/a.css?a=1&v=v2', $globals['asset']('a.css?a=1','v2'));

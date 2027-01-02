@@ -62,8 +62,9 @@ declare(strict_types=1);
  *   - When in doubt, keep trust_proxy=false. Guessing headers is not a security strategy.
  *
  * LOCALE:
- *   - Kernel enforces locale.timezone via date_default_timezone_set()
- *     and locale.charset via ini_set('default_charset').
+ *   - locale.timezone is the zone in which people read and type times. PHP runs in UTC,
+ *     whatever it says, and so does the database.
+ *   - locale.charset becomes PHP's default_charset.
  *   - Use valid timezone identifiers ('Europe/Copenhagen') and charsets ('UTF-8').
  *
  * ERROR HANDLER:
